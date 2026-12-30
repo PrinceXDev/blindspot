@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/PrinceXDev/blindspot/internal/git"
@@ -13,13 +13,15 @@ import (
 )
 
 type Issue struct {
-	Rule     string   `json:"rule"`
-	Severity string   `json:"severity"`
-	File     string   `json:"file"`
-	Line     int      `json:"line"`
-	Check    string   `json:"check"`
-	Witness  []string `json:"witness,omitempty"`
-	Message  string   `json:"message"`
+	Evidence []Scenario `json:"evidence,omitempty"`
+	Revision string     `json:"revision,omitempty"`
+	Rule     string     `json:"rule"`
+	Severity string     `json:"severity"`
+	File     string     `json:"file"`
+	Line     int        `json:"line"`
+	Check    string     `json:"check"`
+	Witness  []string   `json:"witness,omitempty"`
+	Message  string     `json:"message"`
 }
 
 func config(name string) bool {
@@ -34,9 +36,16 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 	}
 	var moves []git.Change
 	changed := map[string]bool{}
+	renames := map[string]string{}
 	for _, item := range diff.Changes {
 		if config(item.Path) || config(item.OldPath) {
 			changed[item.Path] = true
+			if config(item.OldPath) {
+				changed[item.OldPath] = true
+			}
+			if config(item.Path) && config(item.OldPath) {
+				renames[item.OldPath] = item.Path
+			}
 			continue
 		}
 		if item.Status == "renamed" {
@@ -54,34 +63,44 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 	if err != nil {
 		return nil, err
 	}
+	load := func(ref, file string) ([]trigger.Rule, error) {
+		data, err := repo.ReadFile(ctx, ref, file)
+		if err != nil {
+			return nil, err
+		}
+		return trigger.Parse(file, data)
+	}
 	var issues []Issue
-	for _, file := range files {
-		if !config(file) || (!changed[file] && len(moves) == 0) || !slices.Contains(previous, file) {
+	for _, file := range previous {
+		if !config(file) || (!changed[file] && len(moves) == 0) {
 			continue
 		}
-		load := func(ref string) ([]trigger.Rule, error) {
-			data, err := repo.ReadFile(ctx, ref, file)
+		old, err := load(diff.Base, file)
+		if err != nil {
+			return nil, err
+		}
+		target := file
+		if renamed, ok := renames[file]; ok {
+			target = renamed
+		}
+		byName := map[string]trigger.Rule{}
+		if i := sort.SearchStrings(files, target); i < len(files) && files[i] == target {
+			current, err := load(diff.Head, target)
 			if err != nil {
 				return nil, err
 			}
-			return trigger.Parse(file, data)
+			for _, r := range current {
+				byName[r.Check] = r
+			}
 		}
-		old, err := load(diff.Base)
-		if err != nil {
-			return nil, err
-		}
-		current, err := load(diff.Head)
-		if err != nil {
-			return nil, err
-		}
-		byName := map[string]trigger.Rule{}
-		for _, r := range old {
-			byName[r.Check] = r
-		}
-		for _, r := range current {
-			before, ok := byName[r.Check]
+		for _, before := range old {
+			r, ok := byName[before.Check]
 			if !ok {
+				issues = append(issues, Issue{Rule: "BS006", Severity: "warning", File: file, Line: before.Line, Check: before.Check, Revision: diff.Base, Message: "Check missing from the proposed workflow. Confirm removal or restore its definition."})
 				continue
+			}
+			if !before.Advisory && r.Advisory {
+				issues = append(issues, Issue{Rule: "BS005", Severity: "warning", File: target, Line: r.Line, Check: r.Check, Message: "This check became advisory. Remove advisory: true if failures must block merging."})
 			}
 			found, err := compare(ctx, before, r, files, moves, changed[file])
 			if err != nil {
@@ -96,7 +115,7 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 func compare(ctx context.Context, old, next trigger.Rule, files []string, moves []git.Change, changed bool) ([]Issue, error) {
 	var issues []Issue
 	add := func(id, severity, message string, witness ...string) {
-		issues = append(issues, Issue{id, severity, next.File, next.Line, next.Check, witness, message})
+		issues = append(issues, Issue{Rule: id, Severity: severity, File: next.File, Line: next.Line, Check: next.Check, Witness: witness, Message: message})
 	}
 	if old.Reason != "" || next.Reason != "" {
 		add("incomplete", "warning", fmt.Sprintf("Cannot compare condition (base %q, head %q)", old.Reason, next.Reason))
@@ -113,6 +132,7 @@ func compare(ctx context.Context, old, next trigger.Rule, files []string, moves 
 	// Two independent bits per revision give at most 16 equivalence classes.
 	// Any two paths in a class have identical behavior in every mixed scenario.
 	var representatives [16]string
+	var lost []string
 	anyRun, previouslyRan := false, false
 	for i, file := range files {
 		if i%256 == 0 && ctx.Err() != nil {
@@ -122,6 +142,9 @@ func compare(ctx context.Context, old, next trigger.Rule, files []string, moves 
 			continue
 		}
 		a, b := old.Mask(file), next.Mask(file)
+		if len(lost) < 3 && old.HasPositiveFilter() && old.Decide(a) == trigger.Run && next.Decide(b) == trigger.Skip {
+			lost = append(lost, file)
+		}
 		key := a<<2 | b
 		if representatives[key] == "" {
 			representatives[key] = file
@@ -132,24 +155,15 @@ func compare(ctx context.Context, old, next trigger.Rule, files []string, moves 
 	if !anyRun && previouslyRan {
 		add("BS003", "warning", "No tracked project file now triggers this check alone. Review path filters.")
 	}
-	for i, first := range representatives {
-		if first == "" || old.Decide(uint8(i)>>2) != trigger.Run || next.Decide(uint8(i)&3) != trigger.Run {
-			continue
+	if evidence := suppression(old, next, representatives); evidence != nil {
+		severity := "error"
+		if next.Advisory || old.Advisory {
+			severity = "warning"
 		}
-		for j, second := range representatives {
-			if second == "" || i == j {
-				continue
-			}
-			union := uint8(i | j)
-			if old.Decide(union>>2) == trigger.Run && next.Decide(union&3) == trigger.Skip {
-				severity := "error"
-				if next.Advisory || old.Advisory {
-					severity = "warning"
-				}
-				add("BS001", severity, "Adding the second path suppresses a previously eligible check. Use positive source paths under when.changed.", first, second)
-				return issues, nil
-			}
-		}
+		add("BS001", severity, "Adding the last path suppresses a previously eligible check. Use positive source paths under when.changed.", evidence[1].Paths...)
+		issues[len(issues)-1].Evidence = evidence
+	} else if anyRun && len(lost) > 0 {
+		add("BS004", "warning", "Previously included paths no longer trigger this check. Review the narrowed filter.", lost...)
 	}
 	return issues, nil
 }

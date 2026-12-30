@@ -39,6 +39,9 @@ type Rule struct {
 	Advisory      bool
 }
 
+// HasPositiveFilter separates narrowed allowlists from first-time scoping.
+func (r Rule) HasPositiveFilter() bool { return len(r.changed) > 0 || len(r.expr) > 0 && !r.negated }
+
 func (r Rule) Mask(file string) uint8 {
 	var mask uint8
 	for i, patterns := range [][]string{r.changed, r.expr} {

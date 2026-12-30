@@ -68,4 +68,18 @@ func TestCheckRevisionCycle(t *testing.T) {
 	git("mv", "payments/pay.go", "checkout.go")
 	git("commit", "-qm", "move")
 	check(0, "BS002")
+
+	t.Setenv("CHAINGUARD_BASE_REVISION", "baseline")
+	commit("    advisory: true\n")
+	check(0, "BS005")
+	var strict bytes.Buffer
+	if Run(os.DirFS("."), []string{"check", "--strict"}, &strict, &strict) != 1 || !strings.Contains(strict.String(), "BS005") {
+		t.Fatal(strict.String())
+	}
+	write(".chainguard/ci.yaml", "version: 1\nchecks:\n  other:\n    cmd: true\n")
+	git("commit", "-qam", "replace")
+	check(0, "BS006")
+	git("rm", ".chainguard/ci.yaml")
+	git("commit", "-qm", "remove")
+	check(0, "BS006")
 }
