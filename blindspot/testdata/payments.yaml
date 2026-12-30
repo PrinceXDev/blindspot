@@ -1,0 +1,8 @@
+version: 1
+environment:
+  packages: [go]
+checks:
+  payment-tests:
+    cmd: go test ./payments/...
+    when:
+      expr: '!changed(["docs/**"])'
