@@ -71,8 +71,8 @@ function Demo() {
             {example.files.map(path => <li key={path}>+ {path}</li>)}
           </ul>
           <div className="flex justify-between border-t border-white/25 pt-5">
-            <span>Expected � {mode === "skip" ? "Skip" : "Run"}</span>
-            <strong>Actual � {mode === "run" ? "Run" : "Skip"}</strong>
+            <span>Expected · {mode === "skip" ? "Skip" : "Run"}</span>
+            <strong>Actual · {mode === "run" ? "Run" : "Skip"}</strong>
           </div>
           <p className="mt-5">{example.message}</p>
         </div>
@@ -85,9 +85,9 @@ export default function Home() {
   return (
     <>
       <header className="wrap flex items-center justify-between">
-        <a className="brand" href="#top">? blindspot</a>
+        <a className="brand" href="#top">◉ blindspot</a>
         <nav className="flex gap-5 sm:gap-10">
-          <a href="#demo">Demo</a><a href="#cli">CLI</a><a href={repo}>GitHub ?</a>
+          <a href="#demo">Demo</a><a href="#cli">CLI</a><a href={repo}>GitHub ↗</a>
         </nav>
       </header>
       <main id="top">
@@ -96,7 +96,7 @@ export default function Home() {
             <p className="label">CI trigger simulator / Preview 0.1</p>
             <h1>Green CI.<br />Did tests<br /><em>even run?</em></h1>
             <p>Explore how a change to your CI rules can quietly skip tests on the next pull request.</p>
-            <a href="#demo" className="cta">Try the simulator ?</a>
+            <a href="#demo" className="cta">Try the simulator ↘</a>
           </div>
           <Iris />
         </div>
@@ -104,11 +104,13 @@ export default function Home() {
         <section className="wrap" id="cli">
           <p className="label">02 / Local preview</p>
           <h2>Replay it in Go.</h2>
-          <p>From the repository root, run the same example with Go 1.24 or newer. This preview models one filter. Full repository analysis is still in development.</p>
+          <p>From the repository root, run the same example with Go 1.24 or newer. The simulator models one filter. Use the check command from your Git root to compare committed workflow changes.</p>
           <pre className="my-8 overflow-auto bg-black text-white p-6">{`cd blindspot
-go build -o blindspot ./cmd/blindspot
-./blindspot simulate --files payments/checkout.go,docs/refunds.md`}</pre>
-          <a href={repo + "#readme"} className="underline">Read the CLI guide ?</a>
+go build -o ../blindspot-cli ./cmd/blindspot
+cd ..
+./blindspot-cli check --base origin/main --head HEAD --format json
+./blindspot-cli simulate --files payments/checkout.go,docs/refunds.md`}</pre>
+          <a href={repo + "#readme"} className="underline">Read the CLI guide ↗</a>
         </section>
       </main>
     </>

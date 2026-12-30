@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Blindspot - CI trigger simulator",
+  title: "Blindspot — CI trigger simulator",
   description: "See how a documentation edit can silence payment tests.",
 };
 

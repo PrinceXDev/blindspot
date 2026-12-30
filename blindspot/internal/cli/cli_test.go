@@ -45,7 +45,7 @@ func TestConfiguredRepositoryCannotPass(t *testing.T) {
 	for _, name := range []string{".chainguard/ci.yaml", ".chainguard/ci/api.yaml"} {
 		var out bytes.Buffer
 		code := Run(fstest.MapFS{name: {}}, []string{"check", "--format", "json"}, &out, &out)
-		if code != 2 || !strings.Contains(out.String(), name) || !json.Valid(out.Bytes()) {
+		if code != 2 || !strings.Contains(out.String(), "repository root") || !json.Valid(out.Bytes()) {
 			t.Fatal(code, out.String())
 		}
 	}

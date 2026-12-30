@@ -2,6 +2,12 @@ version: 1
 environment:
   packages: [go, git]
 checks:
+  blindspot:
+    script: |
+      cd blindspot
+      go build -mod=vendor -o /tmp/blindspot ./cmd/blindspot
+      cd ..
+      /tmp/blindspot check
   cli-tests:
     script: |
       cd blindspot
