@@ -1,0 +1,24 @@
+{
+  "skip": {
+    "status": "skip",
+    "message": "Sample: documentation-only change skips tests",
+    "files": [
+      "docs/refunds.md"
+    ]
+  },
+  "run": {
+    "status": "run",
+    "message": "Sample: tests run",
+    "files": [
+      "payments/checkout.go"
+    ]
+  },
+  "regression": {
+    "status": "regression",
+    "message": "Sample: adding documentation skips tests for a mixed change. Use positive source paths.",
+    "files": [
+      "payments/checkout.go",
+      "docs/refunds.md"
+    ]
+  }
+}

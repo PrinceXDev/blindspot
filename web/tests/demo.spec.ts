@@ -1,0 +1,25 @@
+import { expect, test } from "@playwright/test";
+
+test("replay all three CLI examples", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Try the simulator" }).click();
+  await expect(page.getByText("Actual � Run")).toBeVisible();
+  await page.getByRole("button", { name: "Code + docs" }).click();
+  await expect(page.getByText("Expected � Run")).toBeVisible();
+  await expect(page.getByText("Actual � Skip")).toBeVisible();
+  await expect(page.getByText(/mixed change/)).toBeVisible();
+  await page.getByRole("button", { name: "Docs only" }).click();
+  await expect(page.getByText("Expected � Skip")).toBeVisible();
+  await page.getByRole("button", { name: "Code only" }).click();
+  await expect(page.getByText("Actual � Run")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("keyboard navigation with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Code + docs" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Actual � Skip")).toBeVisible();
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
+});
