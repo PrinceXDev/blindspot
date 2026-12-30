@@ -12,12 +12,13 @@ import (
 )
 
 const usage = `Usage: blindspot <command> [options]
+  evaluate  [--config FILE] [--format text|json] -- PATH...
   changes   [--base REF] [--head REF] [--format text|json]
   check     [--base REF] [--head REF] [--format text|json]
   simulate  --files PATH,PATH [--format text|json]
   version
 
-Preview: simulate models !changed(["docs/**"]). Trigger evaluation is pending.`
+Preview: simulate models !changed(["docs/**"]). Automatic regression detection is pending.`
 
 type result struct {
 	Status  string   `json:"status"`
@@ -44,6 +45,8 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 			fmt.Fprintln(out, usage)
 		}
 		return 0
+	case "evaluate":
+		return evaluate(root, args[1:], out, stderr)
 	case "changes":
 		return changes(args[1:], out, stderr)
 	case "check", "simulate":

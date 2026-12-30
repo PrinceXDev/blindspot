@@ -2,11 +2,11 @@
 
 See how a documentation edit can silence a test that should run on a code change.
 
-**Phase 2 preview.** The Go CLI and web demo replay one condition. The `changes` command compares committed Git snapshots. Trigger evaluation and code coverage measurement remain outside this preview. The included Chainguard job tests the CLI itself.
+**Phase 3 preview.** The Go CLI and web demo replay one condition. The `changes` command compares committed Git snapshots. The `evaluate` command predicts path-based triggers for one workflow. Neither command measures test coverage or enforces a regression policy. The included Chainguard job tests the CLI itself.
 
 ## Reproduce the example
 
-With Go 1.24 or later, run these commands from the repository root. The CLI has no external Go dependencies.
+With Go 1.24 or later, run these commands from the repository root. The YAML parser is vendored with its licence and notice. Builds do not need a module download.
 
 ```sh
 cd blindspot
@@ -29,6 +29,23 @@ The sample policy skips documentation-only changes. The expression `!changed(["d
 
 For a payment suite, use positive `when.changed` paths covering the service, shared dependencies and other inputs that require testing. See [Chainguard conditions](https://www.chainguard.dev/docs/chainguard/checks/configuration).
 
+## Evaluate a workflow
+
+From `blindspot/`, try the same payment change with and without a documentation edit.
+
+```sh
+./blindspot evaluate --config testdata/payments.yaml -- payments/checkout.go
+./blindspot evaluate --config testdata/payments.yaml --format json -- payments/checkout.go docs/refunds.md
+```
+
+The first reports `run`. The second reports `skip` at line 8. Both return 0 because each prediction is conclusive. The command reads YAML without executing the configured commands.
+
+From a repository root the default file is `.chainguard/ci.yaml`. For a directory layout, specify each file separately with `--config`. Supply repository-relative paths after `--`, one argument per file. Quote spaces. Output follows declaration order.
+
+Supported inputs are version 1 workflows, unconditional checks, `when.changed` lists, and simple `changed()` calls with JSON string arrays and optional negation. Both conditions must match when combined. A whole `**` segment matches zero or more directories. Other segments use Go path patterns.
+
+The evaluator predicts path eligibility only. It does not resolve job dependencies, expand matrices or reproduce the full scheduler. Explicit event triggers, requested runs and complex CEL expressions return `unknown` and exit 2. Invalid input also exits 2. Validate workflow syntax separately with `chainctl checks validate .`.
+
 ## Compare revisions
 
 Install Git and run the compiled CLI from anywhere inside the repository. The paths in the report are relative to the Git root. On a PR, pass the actual base commit to see the whole change.
@@ -48,8 +65,8 @@ JSON fields include `base` (empty on the first commit), `head` and `changes`. Ea
 ## Command reference
 
 - `simulate --files PATH,PATH` accepts comma-separated repository-relative paths with forward slashes. It trims surrounding spaces and does not inspect file contents. Commas in filenames are unsupported.
-- `check [--base REF] [--head REF]` inspects the working directory for configuration. With no relevant files it exits quietly. With configuration it returns 2 to prevent an unsupported analysis from passing. Revision flags are reserved for the Git engine.
-- All three commands accept `--format text` or `--format json`. JSON results contain `status`, `message` and optional `files`. Argument parsing errors go to stderr.
+- `check [--base REF] [--head REF]` inspects the working directory for configuration. With no relevant files it exits quietly. With configuration it returns 2 to prevent an unsupported analysis from passing. Use `changes` for revision comparisons.
+- The changes, simulate and check commands accept `--format text` or `--format json`. JSON results contain `status`, `message` and optional `files`. Argument parsing errors go to stderr.
 - `version` prints the preview version. Use `help` or per-command `--help` for usage.
 
 ## Verify the CLI
