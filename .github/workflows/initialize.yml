@@ -1,0 +1,31 @@
+name: Initialize project labels
+on:
+  push:
+    branches: [feat/cli-foundation]
+    paths: [.github/workflows/initialize.yml]
+permissions:
+  issues: write
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Replace stock labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          repo=PrinceXDev/blindspot
+          while IFS='|' read -r name color description; do
+            gh label create "$name" --repo "$repo" --color "$color" --description "$description"
+          done <<'LABELS'
+          type: feature|2459CE|New functionality
+          type: fix|CF3434|Correct unintended behavior
+          type: docs|247564|Documentation and examples
+          area: cli|6343BF|Go command line and output
+          area: web|137E93|Landing page and browser experience
+          area: ci|955312|Checks and verification workflows
+          area: engine|465466|Trigger analysis and simulation
+          LABELS
+          for label in accessibility bug documentation duplicate enhancement 'good first issue' 'help wanted' invalid question wontfix; do
+            gh label delete "$label" --repo "$repo" --yes
+          done

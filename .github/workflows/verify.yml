@@ -6,8 +6,8 @@ jobs:
   cli:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
@@ -19,7 +19,7 @@ jobs:
           go build ./cmd/blindspot
       - name: Validate Checks configuration
         run: |
-          curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_amd64 -o "$RUNNER_TEMP/chainctl"
+          curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
           chmod +x "$RUNNER_TEMP/chainctl"
           "$RUNNER_TEMP/chainctl" checks validate .
   web:
@@ -28,11 +28,12 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm install
+      - run: gzip -c package-lock.json | base64 -w 100 | sed 's/^/LOCK:/'
       - run: npm run lint
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
