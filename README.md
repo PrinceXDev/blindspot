@@ -137,3 +137,7 @@ Stop the development server before running `npm run lint`, `npm run build`, `npx
 This foundation predates Checkmate. Disclose this work and document significant new changes and a real failing-then-passing PR during the event. See the [rules](https://www.wemakedevs.org/hackathons/checkmate/rules) and [resources](https://www.wemakedevs.org/hackathons/checkmate/resources).
 
 Licensed under [Apache 2.0](LICENSE).
+
+## Live scheduling demo
+
+A mixed change touches this README and a CLI fixture.

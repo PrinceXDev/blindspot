@@ -1,0 +1,1 @@
+A CLI change should still schedule cli-tests alongside README.md.
