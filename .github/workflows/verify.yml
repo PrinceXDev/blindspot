@@ -30,6 +30,58 @@ jobs:
           curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
           chmod +x "$RUNNER_TEMP/chainctl"
           "$RUNNER_TEMP/chainctl" checks validate .
+  portability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify six pinned Git histories
+        run: python3 benchmarks/portability.py
+      - name: Benchmark path analysis
+        working-directory: blindspot
+        run: go test -run '^    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Install browser system dependencies
+        run: timeout 180s npx playwright install-deps chromium webkit || timeout 180s npx playwright install-deps chromium webkit
+      - name: Install Chromium and WebKit
+        run: timeout 150s npx playwright install chromium webkit || timeout 150s npx playwright install chromium webkit
+      - run: npm test
+ -bench '^BenchmarkPathInventory    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Install browser system dependencies
+        run: timeout 180s npx playwright install-deps chromium webkit || timeout 180s npx playwright install-deps chromium webkit
+      - name: Install Chromium and WebKit
+        run: timeout 150s npx playwright install chromium webkit || timeout 150s npx playwright install chromium webkit
+      - run: npm test
+ -benchmem -benchtime=300ms -count=5 ./internal/analysis
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

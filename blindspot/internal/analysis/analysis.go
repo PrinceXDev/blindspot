@@ -31,6 +31,11 @@ func config(name string) bool {
 
 func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Issue, error) {
 	diff, err := repo.Compare(ctx, base, head)
+	if err != nil && base == "" && head == "HEAD" && diff.Head == "" {
+		if present, probeErr := repo.HasCommits(ctx); probeErr == nil && !present {
+			return nil, nil
+		}
+	}
 	if err != nil || diff.Base == "" {
 		return nil, err
 	}

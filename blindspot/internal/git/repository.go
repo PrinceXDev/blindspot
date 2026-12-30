@@ -52,6 +52,13 @@ func (r Repository) resolve(ctx context.Context, ref string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
+// HasCommits distinguishes an empty repository from missing PR history.
+// Call only after resolution failed so the common path pays no extra process.
+func (r Repository) HasCommits(ctx context.Context) (bool, error) {
+	refs, err := r.run(ctx, "rev-list", "--all", "--max-count=1")
+	return len(refs) > 0, err
+}
+
 // Compare uses the first parent by default. Read the commit header directly:
 // shallow boundaries can otherwise appear to be initial commits.
 func (r Repository) Compare(ctx context.Context, base, head string) (Comparison, error) {
