@@ -1,6 +1,6 @@
 version: 1
 environment:
-  packages: [go]
+  packages: [go, git]
 checks:
   cli-tests:
     script: |

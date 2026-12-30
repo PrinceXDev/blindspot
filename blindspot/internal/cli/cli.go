@@ -12,11 +12,12 @@ import (
 )
 
 const usage = `Usage: blindspot <command> [options]
+  changes   [--base REF] [--head REF] [--format text|json]
   check     [--base REF] [--head REF] [--format text|json]
   simulate  --files PATH,PATH [--format text|json]
   version
 
-Preview: simulate models !changed(["docs/**"]). Repository analysis is pending.`
+Preview: simulate models !changed(["docs/**"]). Trigger evaluation is pending.`
 
 type result struct {
 	Status  string   `json:"status"`
@@ -43,6 +44,8 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 			fmt.Fprintln(out, usage)
 		}
 		return 0
+	case "changes":
+		return changes(args[1:], out, stderr)
 	case "check", "simulate":
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n", cmd)

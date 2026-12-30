@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: stable
@@ -17,6 +19,7 @@ jobs:
           go vet ./...
           go test -race ./...
           go build ./cmd/blindspot
+          ./blindspot changes --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}" --format json
       - name: Validate Checks configuration
         run: |
           curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
