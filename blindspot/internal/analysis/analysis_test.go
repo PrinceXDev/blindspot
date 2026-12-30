@@ -59,3 +59,25 @@ func BenchmarkMixedChange(b *testing.B) {
 		}
 	}
 }
+
+func TestThreeFileSuppression(t *testing.T) {
+	old := rule(t, "    when: {changed: ['a/**'], expr: 'changed([\"b/**\"])'}")
+	next := rule(t, negative)
+	got, err := compare(t.Context(), old, next, []string{"a/x", "a/y", "b/z", "docs/readme", "ignore"}, nil, true)
+	if err != nil || len(got) != 1 || got[0].Rule != "BS001" {
+		t.Fatal(got, err)
+	}
+	e := got[0].Evidence
+	if len(e) != 2 || len(e[0].Paths) != 2 || len(e[1].Paths) != 3 || e[1].Paths[2] != "docs/readme" || e[0].Before != trigger.Run || e[0].After != trigger.Run || e[1].Before != trigger.Run || e[1].After != trigger.Skip {
+		t.Fatal(e)
+	}
+}
+
+func TestNarrowedFilter(t *testing.T) {
+	old := rule(t, "    when: {changed: ['a/**','b/**']}")
+	next := rule(t, "    when: {changed: ['a/**']}")
+	got, err := compare(t.Context(), old, next, []string{"a/x", "b/y", "b/z"}, nil, true)
+	if err != nil || len(got) != 1 || got[0].Rule != "BS004" || len(got[0].Witness) != 2 {
+		t.Fatal(got, err)
+	}
+}

@@ -7,19 +7,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/PrinceXDev/blindspot/internal/analysis"
-	"github.com/PrinceXDev/blindspot/internal/git"
 	"io"
 	"io/fs"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/PrinceXDev/blindspot/internal/analysis"
+	"github.com/PrinceXDev/blindspot/internal/git"
 )
 
 const usage = `Usage: blindspot <command> [options]
   evaluate  [--config FILE] [--format text|json] -- PATH...
   changes   [--base REF] [--head REF] [--format text|json]
-  check     [--base REF] [--head REF] [--format text|json]
+  check     [--strict] [--base REF] [--head REF] [--format text|json]
   simulate  --files PATH,PATH [--format text|json]
   version
 
@@ -64,7 +65,9 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 	opts.SetOutput(stderr)
 	format := opts.String("format", "text", "text or json")
 	var files, base, head string
+	var strict bool
 	if cmd == "check" {
+		opts.BoolVar(&strict, "strict", false, "fail on warnings and incomplete analysis")
 		opts.StringVar(&base, "base", os.Getenv("CHAINGUARD_BASE_REVISION"), "base commit (default: Chainguard base or first parent)")
 		opts.StringVar(&head, "head", "HEAD", "comparison head")
 	} else {
@@ -90,6 +93,10 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 			}
 		})
 		r = check(root, base, head)
+		if strict && r.Status == "warning" {
+			r.Status = "regression"
+			r.Message = "Strict mode rejected warnings"
+		}
 	}
 	var err error
 	if *format == "json" {
@@ -98,7 +105,23 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 		_, err = fmt.Fprintln(stderr, r.Message)
 	} else if len(r.Issues) > 0 {
 		for _, issue := range r.Issues {
-			_, err = fmt.Fprintf(out, "%s:%d [%s %s] %s: %s %q\n", issue.File, issue.Line, issue.Severity, issue.Rule, issue.Check, issue.Message, issue.Witness)
+			location := issue.File
+			if issue.Revision != "" {
+				location = issue.Revision + ":" + location
+			}
+			_, err = fmt.Fprintf(out, "%s:%d [%s %s] %s: %s", location, issue.Line, issue.Severity, issue.Rule, issue.Check, issue.Message)
+			if err == nil && len(issue.Evidence) == 0 && len(issue.Witness) > 0 {
+				_, err = fmt.Fprintf(out, " %q", issue.Witness)
+			}
+			if err == nil {
+				_, err = fmt.Fprintln(out)
+			}
+			for _, row := range issue.Evidence {
+				if err != nil {
+					break
+				}
+				_, err = fmt.Fprintf(out, "  %q  base=%s head=%s\n", row.Paths, row.Before, row.After)
+			}
 			if err != nil {
 				break
 			}

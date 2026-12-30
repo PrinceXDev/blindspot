@@ -1,0 +1,38 @@
+{
+  "issues": [
+    {
+      "evidence": [
+        {
+          "paths": [
+            "payments/pay.go",
+            "ledger/entry.go"
+          ],
+          "before": "run",
+          "after": "run"
+        },
+        {
+          "paths": [
+            "payments/pay.go",
+            "ledger/entry.go",
+            "docs/pay.md"
+          ],
+          "before": "run",
+          "after": "skip"
+        }
+      ],
+      "rule": "BS001",
+      "severity": "error",
+      "file": ".chainguard/ci.yaml",
+      "line": 6,
+      "check": "settlement",
+      "witness": [
+        "payments/pay.go",
+        "ledger/entry.go",
+        "docs/pay.md"
+      ],
+      "message": "Adding the last path suppresses a previously eligible check. Use positive source paths under when.changed."
+    }
+  ],
+  "status": "regression",
+  "message": "Mixed change suppresses a check"
+}

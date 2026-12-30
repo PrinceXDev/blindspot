@@ -2,6 +2,7 @@
 
 import { animate } from "animejs";
 import { useEffect, useRef, useState } from "react";
+import Report from "./report";
 import examples from "./examples.json";
 
 const repo = "https://github.com/PrinceXDev/blindspot";
@@ -86,8 +87,8 @@ export default function Home() {
     <>
       <header className="wrap flex items-center justify-between">
         <a className="brand" href="#top">◉ blindspot</a>
-        <nav className="flex gap-5 sm:gap-10">
-          <a href="#demo">Demo</a><a href="#cli">CLI</a><a href={repo}>GitHub ↗</a>
+        <nav className="flex gap-2 sm:gap-10">
+          <a href="#demo">Demo</a><a href="#report">Report</a><a href="#cli">CLI</a><a href={repo}>GitHub ↗</a>
         </nav>
       </header>
       <main id="top">
@@ -101,8 +102,9 @@ export default function Home() {
           <Iris />
         </div>
         <Demo />
+        <Report />
         <section className="wrap" id="cli">
-          <p className="label">02 / Local preview</p>
+          <p className="label">03 / Local preview</p>
           <h2>Replay it in Go.</h2>
           <p>From the repository root, run the same example with Go 1.24 or newer. The simulator models one filter. Use the check command from your Git root to compare committed workflow changes.</p>
           <pre className="my-8 overflow-auto bg-black text-white p-6">{`cd blindspot

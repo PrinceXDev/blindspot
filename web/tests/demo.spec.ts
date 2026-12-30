@@ -31,3 +31,23 @@ test("navigation and result labels retain their symbols", async ({ page }) => {
   await expect(page.locator(".console strong")).toHaveText("Actual \u00b7 Run");
   await expect(page.locator("body")).not.toContainText("\ufffd");
 });
+
+test("inspect evidence and reject malformed reports locally", async ({ page }) => {
+  await page.goto("/");
+  const report = page.locator("#report");
+  await expect(report.getByRole("row")).toHaveCount(3);
+  await expect(report.getByText("skip", { exact: true })).toBeVisible();
+  const picker = report.getByLabel("Open a local report");
+  await picker.setInputFiles({
+    name: "broken.json", mimeType: "application/json",
+    buffer: Buffer.from('{"status":"warning","issues":[null],"message":"bad"}'),
+  });
+  await expect(report.getByRole("alert")).toBeVisible();
+  await picker.setInputFiles({
+    name: "clean.json", mimeType: "application/json",
+    buffer: Buffer.from('{"status":"empty","message":"No relevant trigger changes"}'),
+  });
+  await expect(report.getByText("No relevant trigger changes")).toBeVisible();
+  await expect(report.getByRole("alert")).toHaveCount(0);
+  await expect(report.getByRole("row")).toHaveCount(0);
+});
