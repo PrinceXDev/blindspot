@@ -9,6 +9,9 @@ checks:
       cd ..
       /tmp/blindspot check
   cli-tests:
+    when:
+      changed: ["blindspot/**", ".chainguard/ci.yaml"]
+      expr: '!changed(["README.md"])'
     script: |
       cd blindspot
       go vet ./...
