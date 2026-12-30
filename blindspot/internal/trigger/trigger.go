@@ -34,7 +34,7 @@ type Finding struct {
 // Their per-file match bits combine by OR across any set of files.
 type Rule struct {
 	Finding
-	changed, expr []string
+	changed, expr [][]string
 	negated       bool
 	Advisory      bool
 }
@@ -44,9 +44,9 @@ func (r Rule) HasPositiveFilter() bool { return len(r.changed) > 0 || len(r.expr
 
 func (r Rule) Mask(file string) uint8 {
 	var mask uint8
-	for i, patterns := range [][]string{r.changed, r.expr} {
+	for i, patterns := range [][][]string{r.changed, r.expr} {
 		for _, p := range patterns {
-			if matchPath(strings.Split(p, "/"), strings.Split(file, "/")) {
+			if matchPath(p, file) {
 				mask |= 1 << i
 				break
 			}
@@ -149,18 +149,24 @@ func (r *Rule) compile(node yaml.Node) {
 		r.Reason = "unsupported or empty condition"
 		return
 	}
-	r.changed = c.Changed
+	var expr []string
 	if c.Expr != "" {
 		parts := expression.FindStringSubmatch(c.Expr)
-		if parts == nil || json.Unmarshal([]byte(parts[2]), &r.expr) != nil || len(r.expr) == 0 {
+		if parts == nil || json.Unmarshal([]byte(parts[2]), &expr) != nil || len(expr) == 0 {
 			r.Reason = "expected changed() with a nonempty JSON string array, optionally negated"
 			return
 		}
 		r.negated = parts[1] == "!"
 	}
-	for _, patterns := range [][]string{r.changed, r.expr} {
+	for i, patterns := range [][]string{c.Changed, expr} {
 		for _, pattern := range patterns {
-			for _, s := range strings.Split(pattern, "/") {
+			segments := strings.Split(pattern, "/")
+			if i == 0 {
+				r.changed = append(r.changed, segments)
+			} else {
+				r.expr = append(r.expr, segments)
+			}
+			for _, s := range segments {
 				if _, err := path.Match(s, ""); err != nil || s == "" || s == "." || s == ".." || strings.Contains(s, "\\") {
 					r.Reason = fmt.Sprintf("unsupported pattern %q", pattern)
 					return
@@ -170,22 +176,42 @@ func (r *Rule) compile(node yaml.Node) {
 	}
 }
 
-// Dynamic programming avoids recursive backtracking for adjacent globstars.
-func matchPath(pattern, parts []string) bool {
-	reachable := make([]bool, len(parts)+1)
-	reachable[0] = true
-	for _, segment := range pattern {
-		if segment == "**" {
-			for i := 1; i < len(reachable); i++ {
-				reachable[i] = reachable[i] || reachable[i-1]
-			}
-			continue
-		}
-		for i := len(parts); i > 0; i-- {
-			ok, _ := path.Match(segment, parts[i-1])
-			reachable[i] = reachable[i-1] && ok
-		}
-		reachable[0] = false
+// matchPath streams file segments over a compiled pattern. reachable[i] means
+// the first i pattern segments match the file prefix consumed so far.
+// A globstar may consume nothing (left) or one more segment (previous row).
+func matchPath(pattern []string, file string) bool {
+	var small [32]bool
+	reachable := small[:]
+	if len(pattern) >= len(small) {
+		reachable = make([]bool, len(pattern)+1)
 	}
-	return reachable[len(parts)]
+	reachable[0] = true
+	for i, s := range pattern {
+		if s != "**" {
+			break
+		}
+		reachable[i+1] = true
+	}
+	for part := range strings.SplitSeq(file, "/") {
+		diagonal := reachable[0]
+		reachable[0] = false
+		live := false
+		for i, s := range pattern {
+			previous := reachable[i+1]
+			switch {
+			case s == "**":
+				reachable[i+1] = reachable[i] || previous
+			case diagonal:
+				reachable[i+1], _ = path.Match(s, part)
+			default:
+				reachable[i+1] = false
+			}
+			diagonal = previous
+			live = live || reachable[i+1]
+		}
+		if !live {
+			return false
+		}
+	}
+	return reachable[len(pattern)]
 }

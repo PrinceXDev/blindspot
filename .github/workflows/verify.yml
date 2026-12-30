@@ -30,6 +30,25 @@ jobs:
           curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
           chmod +x "$RUNNER_TEMP/chainctl"
           "$RUNNER_TEMP/chainctl" checks validate .
+  portability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify six pinned Git histories
+        run: python3 benchmarks/portability.py
+      - name: Compare streaming and reference matchers
+        working-directory: blindspot
+        run: go test -fuzz=FuzzMatchPath -fuzztime=10s -parallel=2 ./internal/trigger
+      - name: Benchmark path analysis
+        working-directory: blindspot
+        run: go test -run '^$' -bench '^BenchmarkPathInventory$' -benchmem -benchtime=300ms -count=5 ./internal/analysis
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

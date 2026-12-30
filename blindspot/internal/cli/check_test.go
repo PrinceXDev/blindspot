@@ -50,6 +50,10 @@ func TestCheckRevisionCycle(t *testing.T) {
 			t.Fatalf("want %d %s, got %d %s", code, want, got, out.String())
 		}
 	}
+	check(0, "empty")
+	t.Setenv("CHAINGUARD_BASE_REVISION", "missing")
+	check(2, "cannot resolve")
+	t.Setenv("CHAINGUARD_BASE_REVISION", "")
 	commit("")
 	check(0, "empty")
 	git("tag", "baseline")
