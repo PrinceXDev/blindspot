@@ -2,13 +2,18 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/PrinceXDev/blindspot/internal/analysis"
+	"github.com/PrinceXDev/blindspot/internal/git"
 	"io"
 	"io/fs"
+	"os"
 	"strings"
+	"time"
 )
 
 const usage = `Usage: blindspot <command> [options]
@@ -18,12 +23,13 @@ const usage = `Usage: blindspot <command> [options]
   simulate  --files PATH,PATH [--format text|json]
   version
 
-Preview: simulate models !changed(["docs/**"]). Automatic regression detection is pending.`
+Preview: simulate models !changed(["docs/**"]). check compares committed workflow filters.`
 
 type result struct {
-	Status  string   `json:"status"`
-	Message string   `json:"message"`
-	Files   []string `json:"files,omitempty"`
+	Issues  []analysis.Issue `json:"issues,omitempty"`
+	Status  string           `json:"status"`
+	Message string           `json:"message"`
+	Files   []string         `json:"files,omitempty"`
 }
 
 // Run keeps process exit and global streams outside the command handlers.
@@ -59,8 +65,8 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 	format := opts.String("format", "text", "text or json")
 	var files, base, head string
 	if cmd == "check" {
-		opts.StringVar(&base, "base", "HEAD^", "planned comparison base")
-		opts.StringVar(&head, "head", "HEAD", "planned comparison head")
+		opts.StringVar(&base, "base", os.Getenv("CHAINGUARD_BASE_REVISION"), "base commit (default: Chainguard base or first parent)")
+		opts.StringVar(&head, "head", "HEAD", "comparison head")
 	} else {
 		opts.StringVar(&files, "files", "", "comma-separated repository paths")
 	}
@@ -78,6 +84,11 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 	if cmd == "simulate" {
 		r = simulate(files)
 	} else {
+		opts.Visit(func(f *flag.Flag) {
+			if f.Name == "base" && strings.TrimSpace(base) == "" {
+				base = " "
+			}
+		})
 		r = check(root, base, head)
 	}
 	var err error
@@ -85,6 +96,13 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 		err = json.NewEncoder(out).Encode(r)
 	} else if r.Status == "error" {
 		_, err = fmt.Fprintln(stderr, r.Message)
+	} else if len(r.Issues) > 0 {
+		for _, issue := range r.Issues {
+			_, err = fmt.Fprintf(out, "%s:%d [%s %s] %s: %s %q\n", issue.File, issue.Line, issue.Severity, issue.Rule, issue.Check, issue.Message, issue.Witness)
+			if err != nil {
+				break
+			}
+		}
 	} else if r.Status != "empty" {
 		_, err = fmt.Fprintln(out, r.Message)
 	}
@@ -102,22 +120,34 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 }
 
 func check(root fs.FS, base, head string) result {
-	if strings.TrimSpace(base) == "" || strings.TrimSpace(head) == "" {
+	if (base != "" && strings.TrimSpace(base) == "") || strings.TrimSpace(head) == "" {
 		return result{Status: "error", Message: "both revisions must be nonempty"}
 	}
-	for _, pattern := range []string{".chainguard/*.yaml", ".chainguard/*.yml", ".chainguard/ci/*.yaml", ".chainguard/ci/*.yml"} {
-		matches, err := fs.Glob(root, pattern)
-		if err != nil {
-			return result{Status: "error", Message: err.Error()}
+	empty := result{Status: "empty", Message: "No relevant trigger changes"}
+	if _, err := fs.Stat(root, ".git"); errors.Is(err, fs.ErrNotExist) {
+		if _, err := fs.Stat(root, ".chainguard"); errors.Is(err, fs.ErrNotExist) {
+			return empty
 		}
-		for _, name := range matches {
-			if name == ".chainguard/develop.yaml" {
-				continue
-			}
-			return result{Status: "error", Message: name + ": repository analysis unavailable in this preview"}
+		return result{Status: "error", Message: "run check from the repository root with Git history"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	issues, err := analysis.Inspect(ctx, git.Repository{Dir: "."}, base, head)
+	if err != nil {
+		return result{Status: "error", Message: err.Error()}
+	}
+	if len(issues) == 0 {
+		return empty
+	}
+	r := result{Status: "warning", Message: "Review path filters", Issues: issues}
+	for _, issue := range issues {
+		if issue.Severity == "error" {
+			r.Status = "regression"
+			r.Message = "Mixed change suppresses a check"
+			break
 		}
 	}
-	return result{Status: "empty", Message: "No check configuration found in the working directory"}
+	return r
 }
 
 // simulate compares the sample docs-only policy with a negated change filter.

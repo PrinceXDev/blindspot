@@ -2,7 +2,32 @@
 
 See how a documentation edit can silence a test that should run on a code change.
 
-**Phase 3 preview.** The Go CLI and web demo replay one condition. The `changes` command compares committed Git snapshots. The `evaluate` command predicts path-based triggers for one workflow. Neither command measures test coverage or enforces a regression policy. The included Chainguard job tests the CLI itself.
+Blindspot compares committed Chainguard workflow filters. It reports a pair of tracked files when adding one file to a future change would newly suppress an otherwise eligible check. It predicts scheduling, not test outcomes or line coverage.
+
+## Install the Check
+
+Copy `blindspot/` including `vendor/` into your repository. Merge the `blindspot` job and the Go and Git package declarations from [.chainguard/ci.yaml](.chainguard/ci.yaml) into your existing configuration. The separate `cli-tests` job is only needed for development. No secrets or network access are required during execution.
+
+From the repository root with Go 1.24+ and Git installed, build and compare two commits:
+
+```sh
+(cd blindspot && go build -mod=vendor -o ../blindspot-cli ./cmd/blindspot)
+./blindspot-cli check --base origin/main --head HEAD --format json
+```
+
+Use the actual PR base or a local commit ID when origin/main is unavailable. On Chainguard, omit the flags to use `CHAINGUARD_BASE_REVISION`. The default outside CI is the first parent. Invoke from the repository root.
+
+| ID | Signal | Result |
+| --- | --- | --- |
+| BS001 | A path runs in both versions. Adding a second path turns run into skip only in the proposed version. | Exit 1, or warning for advisory checks |
+| BS002 | A rename loses a previously eligible check | Warning |
+| BS003 | A changed filter no longer runs for any individual tracked project path | Warning |
+
+Warnings exit 0. Invalid workflows and missing revisions exit 2. Unsupported predicates produce an explicit incomplete warning. A clean text run is silent. JSON contains status, message and optional issues with the workflow, line, check and witness paths.
+
+The engine considers checks with matching filenames and names across revisions. It skips newly added or removed checks and entire workflow moves. It uses head paths outside `.chainguard/` for future scenarios. Each check has up to two predicates per revision. Grouping by their four match bits yields at most 16 distinct path classes, so the engine examines pairs without enumerating all file combinations. BS001 reports one deterministic two-path witness per affected check. It does not search changes requiring three or more files.
+
+Run the failure and repair cycle locally with `go test -v ./internal/cli -run TestCheckRevisionCycle` from `blindspot/`. This creates a disposable Git repository and uses the same base for the broken and repaired commits.
 
 ## Reproduce the example
 
@@ -65,8 +90,7 @@ JSON fields include `base` (empty on the first commit), `head` and `changes`. Ea
 ## Command reference
 
 - `simulate --files PATH,PATH` accepts comma-separated repository-relative paths with forward slashes. It trims surrounding spaces and does not inspect file contents. Commas in filenames are unsupported.
-- `check [--base REF] [--head REF]` inspects the working directory for configuration. With no relevant files it exits quietly. With configuration it returns 2 to prevent an unsupported analysis from passing. Use `changes` for revision comparisons.
-- The changes, simulate and check commands accept `--format text` or `--format json`. JSON results contain `status`, `message` and optional `files`. Argument parsing errors go to stderr.
+- The changes, simulate and check commands accept `--format text` or `--format json`. The JSON schema depends on the command. Argument parsing errors go to stderr.
 - `version` prints the preview version. Use `help` or per-command `--help` for usage.
 
 ## Verify the CLI
@@ -93,6 +117,6 @@ Stop the development server before running `npm run lint`, `npm run build`, `npx
 
 ## Project status
 
-This foundation predates Checkmate. Track the configuration evaluator, regression detection and a real failing-then-passing PR separately during the event. See the [rules](https://www.wemakedevs.org/hackathons/checkmate/rules) and [resources](https://www.wemakedevs.org/hackathons/checkmate/resources).
+This foundation predates Checkmate. Disclose this work and document significant new changes and a real failing-then-passing PR during the event. See the [rules](https://www.wemakedevs.org/hackathons/checkmate/rules) and [resources](https://www.wemakedevs.org/hackathons/checkmate/resources).
 
 Licensed under [Apache 2.0](LICENSE).
