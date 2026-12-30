@@ -27,6 +27,12 @@ func TestConditions(t *testing.T) {
 		{"changed: ['*.go'], expr: '!changed([\"docs/**\"])'", []string{"other.md"}, Skip},
 		{"expr: 'context.github.pull_request.draft'", []string{"a"}, Unknown},
 		{"requested: true", []string{"a"}, Unknown},
+		{"changed: [true]", []string{"true"}, Unknown},
+		{"changed: [42]", []string{"42"}, Unknown},
+		{"changed: [null, 'src/**']", []string{"src/a"}, Unknown},
+		{"changed: ['src/**'], expr: null", []string{"src/a"}, Unknown},
+		{"changed: ['src/**'], expr: ''", []string{"src/a"}, Unknown},
+		{"changed: ['true', '42']", []string{"true"}, Run},
 		{"changed: []", []string{"a"}, Unknown},
 	} {
 		src := "version: 1\nchecks:\n  test:\n    cmd: false\n"

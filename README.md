@@ -4,6 +4,49 @@ See how a documentation edit can silence a test that should run on a code change
 
 Blindspot compares committed Chainguard workflow filters. It reports a minimal set of tracked files when adding one file to a future change would newly suppress an otherwise eligible check. It predicts scheduling, not test outcomes or line coverage.
 
+## Replay the live failure
+
+A PR can pass its own tests while changing which future PRs get tested. In [PR #8](https://github.com/PrinceXDev/blindspot/pull/8), adding `expr: '!changed(["LICENSE"])'` to the existing positive CLI filter left the current CLI tests green. Blindspot failed the PR at [line 13](https://github.com/PrinceXDev/blindspot/blob/d4ac65261ba554b45e01b84edffccb1a7b4f6567/.chainguard/ci.yaml#L13).
+
+| Future change | Base | Proposed | Repaired |
+| --- | --- | --- | --- |
+| `blindspot/cmd/blindspot/main.go` | Run | Run | Run |
+| Same file plus `LICENSE` | Run | Skip | Run |
+
+1. Open the [native job log](https://github.com/PrinceXDev/blindspot/runs/163351947141) to see the two paths and exit 1. The [run summary](https://github.com/PrinceXDev/blindspot/runs/163351742197) shows the CLI tests passed.
+2. Inspect the [one-line repair](https://github.com/PrinceXDev/blindspot/commit/5552234e9802f869e2c10ab1e1b6c2ea5b153932). The original positive filter remains in place.
+3. Check the [repaired run](https://github.com/PrinceXDev/blindspot/runs/163352469393). Both jobs passed against the same base.
+
+The first attempt excluded README.md while changing README.md. [Chainguard stopped that PR before execution](https://github.com/PrinceXDev/blindspot/runs/163351204012). Using an untouched file isolates the future scheduling problem.
+
+### Offline demo
+
+From the repository root with Go 1.24+ and Git, run the following in a fresh terminal. The test creates a temporary Git history with the same workflow and checks the CLI's JSON, paths, line, decisions and exit codes. No sign-in or network is needed.
+
+```sh
+cd blindspot
+go test -mod=vendor -count=1 -v -run TestLicenseReplay ./internal/cli
+go test -mod=vendor -count=1 -v -run TestAdversarialMatrix ./internal/analysis
+```
+
+The replay logs exit 1 for the broken revision and exit 0 for the repair. The test itself succeeds only when both verdicts match. To inspect the actual commits in a clone containing PR #8 history, run these separately from the repository root after building the CLI below.
+
+```sh
+./blindspot-cli check --base 8f43405009f8702b6c4f6c7c31b0774f7f5ae4b3 --head d4ac65261ba554b45e01b84edffccb1a7b4f6567 --format json
+./blindspot-cli check --base 8f43405009f8702b6c4f6c7c31b0774f7f5ae4b3 --head 5552234e9802f869e2c10ab1e1b6c2ea5b153932 --format json
+```
+
+### How often did BS001 raise a false alarm?
+
+The [matrix](blindspot/internal/analysis/adversarial_test.go) pairs 13 policies in both directions, including unchanged policies, over all 63 nonempty inventories of six filenames. Hand-labelled file membership and exhaustive subset enumeration supply the expected answer independently of the matcher. Each finding must also carry a shortest valid witness.
+
+| Expected BS001 | Reported | Absent |
+| --- | ---: | ---: |
+| Yes | 1,322 | 0 |
+| No | 0 | 9,325 |
+
+The observed false-positive rate was 0/9,325 and the miss rate was 0/1,322. These are synthetic, correlated cases for BS001 only. They do not estimate production rates or score advisory rules. Cases include overlapping filters, duplicate patterns, hidden paths, Unicode, commas, sibling prefixes and two prerequisites. Malformed conditions are tested separately and reported as incomplete.
+
 ## Install the Check
 
 Copy `blindspot/` including `vendor/` into your repository. Merge the `blindspot` job and the Go and Git package declarations from [.chainguard/ci.yaml](.chainguard/ci.yaml) into your existing configuration. The separate `cli-tests` job is only needed for development. No secrets or network access are required during execution.
@@ -137,7 +180,3 @@ Stop the development server before running `npm run lint`, `npm run build`, `npx
 This foundation predates Checkmate. Disclose this work and document significant new changes and a real failing-then-passing PR during the event. See the [rules](https://www.wemakedevs.org/hackathons/checkmate/rules) and [resources](https://www.wemakedevs.org/hackathons/checkmate/resources).
 
 Licensed under [Apache 2.0](LICENSE).
-
-## Live scheduling demo
-
-A mixed change touches this README and a CLI fixture.
