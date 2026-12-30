@@ -11,7 +11,6 @@ checks:
   cli-tests:
     when:
       changed: ["blindspot/**", ".chainguard/ci.yaml"]
-      expr: '!changed(["LICENSE"])'
     script: |
       cd blindspot
       go vet ./...
