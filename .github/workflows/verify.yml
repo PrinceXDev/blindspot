@@ -12,7 +12,7 @@ jobs:
           go-version: stable
           cache: false
       - name: Verify CLI
-        working-directory: .chainguard/blindspot
+        working-directory: blindspot
         run: |
           go vet ./...
           go test -race ./...
@@ -32,8 +32,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: npm install
-      - run: gzip -c package-lock.json | base64 -w 100 | sed 's/^/LOCK:/'
+      - run: npm ci
       - run: npm run lint
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit

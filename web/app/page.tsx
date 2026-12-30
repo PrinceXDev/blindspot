@@ -105,7 +105,7 @@ export default function Home() {
           <p className="label">02 / Local preview</p>
           <h2>Replay it in Go.</h2>
           <p>From the repository root, run the same example with Go 1.24 or newer. This preview models one filter. Full repository analysis is still in development.</p>
-          <pre className="my-8 overflow-auto bg-black text-white p-6">{`cd .chainguard/blindspot
+          <pre className="my-8 overflow-auto bg-black text-white p-6">{`cd blindspot
 go build -o blindspot ./cmd/blindspot
 ./blindspot simulate --files payments/checkout.go,docs/refunds.md`}</pre>
           <a href={repo + "#readme"} className="underline">Read the CLI guide ?</a>

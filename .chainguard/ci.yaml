@@ -4,7 +4,7 @@ environment:
 checks:
   cli-tests:
     script: |
-      cd .chainguard/blindspot
+      cd blindspot
       go vet ./...
       go test -count=1 ./...
       go run ./cmd/blindspot version
