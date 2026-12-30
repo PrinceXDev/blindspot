@@ -55,17 +55,16 @@ def exercise(repo, revision, ext, work):
         tree = git("write-tree").decode().strip()
         return git("commit-tree", tree, "-p", parent, "-m", "local fixture").decode().strip()
 
-    def check(base, head, expected):
+    def check(base, head, expected, *flags, status=None):
         start = time.perf_counter()
         result = subprocess.run(
-            [binary, "check", "--base", base, "--head", head, "--format", "json"],
+            [binary, "check", *flags, "--base", base, "--head", head, "--format", "json"],
             cwd=work, capture_output=True, timeout=35,
         )
         duration = (time.perf_counter() - start) * 1000
         assert result.returncode == expected, (repo, result.stdout, result.stderr)
         report = json.loads(result.stdout)
-        if expected == 0:
-            assert report["status"] == "empty", report
+        assert report["status"] == (status or ("regression" if expected else "empty")), report
         return report, duration
 
     check(revision, revision, 0)
@@ -96,9 +95,36 @@ def exercise(repo, revision, ext, work):
     default = subprocess.run([binary, "check"], cwd=work, capture_output=True,
                              check=True, timeout=35)
     assert not default.stdout and not default.stderr
+    # Independent branches off the fixed policy. Reuse existing tracked blobs.
+    def warning(rule, head):
+        normal, _ = check(fixed, head, 0, status="warning")
+        strict, _ = check(fixed, head, 1, "--strict")
+        assert normal["issues"] == strict["issues"]
+        item, = normal["issues"]
+        assert item["rule"] == rule and item["severity"] == "warning", item
+        return item
+
+    warning("BS003", commit(fixed, prefix + b"    when: {changed: ['never-matches-8/**']}\n"))
+    assert any(p != first and p.endswith("." + ext) for p in paths)
+    narrow = f"    when: {{changed: ['{first}']}}\n".encode()
+    assert first not in warning("BS004", commit(fixed, prefix + narrow))["witness"]
+    warning("BS005", commit(fixed, prefix + b"    advisory: true\n" + positive))
+    removed = warning("BS006", commit(fixed, installed))
+    assert removed["revision"] == fixed
+
+    git("read-tree", fixed)
+    entry = git("ls-files", "-s", "-z", "--", first).split(b"\t", 1)[0]
+    mode, blob, _ = entry.decode().split()
+    renamed = first + ".moved"
+    assert renamed not in paths
+    git("update-index", "--force-remove", "--", first)
+    git("update-index", "--add", "--cacheinfo", f"{mode},{blob},{renamed}")
+    moved = commit(fixed, prefix + positive)
+    assert warning("BS002", moved)["witness"] == [first, renamed]
+
     print("PORTABILITY", json.dumps({
         "repo": repo, "revision": revision, "paths": len(paths),
-        "witness": issue["witness"], "median_ms": round(statistics.median(times), 2),
+        "rules": "BS001-BS006", "witness": issue["witness"], "median_ms": round(statistics.median(times), 2),
         "samples_ms": [round(ms, 2) for ms in times],
     }), flush=True)
 

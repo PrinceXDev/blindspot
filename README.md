@@ -114,6 +114,10 @@ To run the development Check in another repository, copy `blindspot` and merge t
 
 From the repository root, follow the [Checks setup guide](https://www.chainguard.dev/docs/chainguard/checks/getting-started), run `chainctl develop init` for first-time setup, then `chainctl checks validate .`. Push a feature branch, open a PR and inspect failures with `chainctl checks failures .`.
 
+## Portability and performance
+
+See [the verification report](benchmarks/README.md) for six pinned repositories, raw CLI timings, matcher benchmarks, edge cases and reproduction commands.
+
 ## Run the interactive demo
 
 Use Node.js 24 and npm. From the repository root run:

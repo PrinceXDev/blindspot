@@ -1,0 +1,104 @@
+[
+  {
+    "repo": "gin-gonic/gin",
+    "revision": "83c3daf63456e7c05774e27678c345cad2f11a8d",
+    "paths": 136,
+    "witness": [
+      "auth.go",
+      ".github/PULL_REQUEST_TEMPLATE.md"
+    ],
+    "median_ms": 19.33,
+    "samples_ms": [
+      18.98,
+      17.95,
+      19.37,
+      19.36,
+      19.33
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "revision": "49943b5a94413a530761350f04e896f76e8d620e",
+    "paths": 236,
+    "witness": [
+      "docs/conf.py",
+      ".github/ISSUE_TEMPLATE/bug-report.md"
+    ],
+    "median_ms": 18.25,
+    "samples_ms": [
+      18.25,
+      18.45,
+      18.25,
+      18.74,
+      18.07
+    ]
+  },
+  {
+    "repo": "axios/axios",
+    "revision": "e9c14fc86c19d0ae803f6b4f0cb318e6c94b1787",
+    "paths": 545,
+    "witness": [
+      "docs/.vitepress/theme/formatPostDate.js",
+      ".github/ISSUE_TEMPLATE.md"
+    ],
+    "median_ms": 20.11,
+    "samples_ms": [
+      19.02,
+      19.07,
+      20.8,
+      20.6,
+      20.11
+    ]
+  },
+  {
+    "repo": "BurntSushi/ripgrep",
+    "revision": "496a9db8afade4e21334133af92fabff15f7cf4e",
+    "paths": 231,
+    "witness": [
+      "build.rs",
+      ".github/ISSUE_TEMPLATE/feature_request.md"
+    ],
+    "median_ms": 19.31,
+    "samples_ms": [
+      19.21,
+      19.31,
+      19.41,
+      20.16,
+      19
+    ]
+  },
+  {
+    "repo": "spring-projects/spring-petclinic",
+    "revision": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "paths": 134,
+    "witness": [
+      "src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java",
+      "README.md"
+    ],
+    "median_ms": 19.53,
+    "samples_ms": [
+      18.29,
+      19.58,
+      19.34,
+      19.53,
+      19.78
+    ]
+  },
+  {
+    "repo": "pnpm/pnpm",
+    "revision": "f409230a53af417636c0cc5ebfb1ece4cc34de6f",
+    "paths": 7949,
+    "witness": [
+      "pnpm/crates/config/tests/fixtures/pnpm11-config-reader/defaultOptions.ts",
+      ".agents/skills/defect-hotspots/SKILL.md"
+    ],
+    "median_ms": 46.98,
+    "samples_ms": [
+      45.8,
+      46.98,
+      46.56,
+      47.36,
+      47.99
+    ]
+  }
+]
