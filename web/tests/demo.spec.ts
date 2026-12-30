@@ -28,7 +28,7 @@ test("navigation and result labels retain their symbols", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".brand")).toHaveText("\u25c9 blindspot");
   await expect(page.locator(".cta")).toHaveText("Try the simulator \u2198");
-  await expect(page.locator(".console strong")).toHaveText("Actual \u00b7 Run");
+  await expect(page.locator("#demo .console strong")).toHaveText("Actual \u00b7 Run");
   await expect(page.locator("body")).not.toContainText("\ufffd");
 });
 
@@ -50,4 +50,27 @@ test("inspect evidence and reject malformed reports locally", async ({ page }) =
   await expect(report.getByText("No relevant trigger changes")).toBeVisible();
   await expect(report.getByRole("alert")).toHaveCount(0);
   await expect(report.getByRole("row")).toHaveCount(0);
+});
+
+test("switch between two imported findings without sending the report", async ({ page }) => {
+  await page.goto("/");
+  const report = page.locator("#report");
+  const issues = ["orders-private", "shipping-private"].map((check) => ({
+    rule: "BS005", severity: "warning", file: ".chainguard/ci.yaml",
+    line: 8, check, message: "Check became advisory",
+  }));
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if ((request.url() + request.postData()).includes("-private")) {
+      requests.push(request.url());
+    }
+  });
+  await report.getByLabel("Open a local report").setInputFiles({
+    name: "review.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ status: "warning", message: "Review", issues })),
+  });
+  await expect(report.getByText("BS005 / orders-private / warning")).toBeVisible();
+  await report.getByLabel("Finding", { exact: true }).selectOption("1");
+  await expect(report.getByText("BS005 / shipping-private / warning")).toBeVisible();
+  expect(requests).toEqual([]);
 });
