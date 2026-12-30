@@ -1,5 +1,8 @@
 name: Verify
 on: [pull_request]
+concurrency:
+  group: verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -28,7 +31,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/chainctl"
           "$RUNNER_TEMP/chainctl" checks validate .
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -40,5 +44,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Install browser system dependencies
+        run: timeout 180s npx playwright install-deps chromium webkit || timeout 180s npx playwright install-deps chromium webkit
+      - name: Install Chromium and WebKit
+        run: timeout 150s npx playwright install chromium webkit || timeout 150s npx playwright install chromium webkit
       - run: npm test
