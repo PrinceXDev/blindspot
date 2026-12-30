@@ -1,0 +1,10 @@
+/web/node_modules/
+/web/.next/
+/web/playwright-report/
+/web/test-results/
+/web/next-env.d.ts
+*.tsbuildinfo
+*.exe
+/bin/
+.env*
+/blindspot/blindspot

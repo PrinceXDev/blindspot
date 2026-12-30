@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root { background: #f6f5ed; color: #171816; font-family: Arial, sans-serif; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+.wrap { width: min(88%, 1240px); margin: auto; }
+header { height: 84px; border-bottom: 1px solid #bbbcb5; font-size: clamp(.8rem, 2vw, 1rem); }
+.brand { font-weight: 800; font-size: clamp(1rem, 3vw, 1.55rem); letter-spacing: -.055em; }
+.hero { padding-block: clamp(48px, 7vw, 112px); gap: 28px; }
+h1, h2 { font-weight: 600; letter-spacing: -.078em; line-height: .93; margin: 28px 0; }
+h1 { font-size: clamp(3.6rem, 8.3vw, 7.45rem); }
+h2 { font-size: clamp(3rem, 5.8vw, 5.2rem); }
+em { color: #c63912; font-family: Georgia, serif; font-weight: normal; }
+.label { font: 600 .76rem monospace; text-transform: uppercase; letter-spacing: .09em; margin-bottom: 24px; }
+p { max-width: 43ch; font-size: clamp(1rem, 1.5vw, 1.24rem); line-height: 1.5; }
+.cta, button { display: inline-block; border-radius: 2rem; padding: 12px 20px; font-weight: bold; cursor: pointer; }
+.cta { background: #171816; color: white; margin-top: 32px; padding: 17px 26px; }
+.cta:hover, button[aria-pressed=true] { background: #ff693d; color: #101110; }
+button { border: 1px solid #858680; }
+button:hover { border-color: white; }
+nav a:hover { text-decoration: underline; }
+.iris { width: 100%; max-width: 580px; margin: auto; }
+section { padding-block: clamp(62px, 9vw, 144px); }
+#demo { color: #f6f5ed; background: #171816; }
+.console { background: #262724; border: 1px solid #484944; border-radius: 16px; padding: clamp(18px, 4vw, 54px); font-family: monospace; overflow-wrap: anywhere; }
+.console strong, .console .label { color: #ff946f; }
+.console p { font-size: .95rem; }
+@media(max-width: 767px) { .iris { max-width: 330px; } }

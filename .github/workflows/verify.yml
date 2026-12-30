@@ -1,0 +1,39 @@
+name: Verify
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify CLI
+        working-directory: blindspot
+        run: |
+          go vet ./...
+          go test -race ./...
+          go build ./cmd/blindspot
+      - name: Validate Checks configuration
+        run: |
+          curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
+          chmod +x "$RUNNER_TEMP/chainctl"
+          "$RUNNER_TEMP/chainctl" checks validate .
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm test
