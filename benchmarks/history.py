@@ -29,6 +29,12 @@ def classify(binary, repo, base, head):
     issues = report.get("issues", [])
     if result.returncode != int(bool(issues)) or (not issues and report["status"] != "empty"):
         raise RuntimeError((head, report))
+    for item in issues:
+        if item["rule"] == "BS004" and (
+            item["check"] != "lock-guard-tests" or not item.get("witness")
+            or not all(path.endswith(".sql") for path in item["witness"])
+        ):
+            raise RuntimeError(("unexpected narrowing", head, item))
     return [item["rule"] for item in issues]
 
 
@@ -65,7 +71,8 @@ def replay(tmp):
         if label == "clean":
             counts["strict_before"] += bool(before)
             counts["strict_after"] += bool(after)
-            counts["false_BS001"] += "BS001" in after
+            counts["false_BS001_before"] += "BS001" in before
+            counts["false_BS001_after"] += "BS001" in after
         expected = [] if label == "clean" else [label]
         if after != expected:
             mismatches.append((name, head, expected, after))
