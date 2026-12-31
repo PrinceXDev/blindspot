@@ -49,7 +49,8 @@ def replay(tmp):
         repo = tmp / name
         if not repo.exists():
             repo.mkdir(parents=True)
-            run("git", "init", "-q", "--bare", cwd=repo)
+            fmt = "sha256" if len(head) == 64 else "sha1"
+            run("git", "init", "-q", "--bare", f"--object-format={fmt}", cwd=repo)
             refs = sorted({rev for project, a, b, _ in rows if project == name for rev in (a, b)})
             run("git", "fetch", "-q", "--no-tags", "--depth=1",
                 f"https://github.com/{name}.git", *refs, cwd=repo)
