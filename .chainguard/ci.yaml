@@ -26,3 +26,23 @@ checks:
   phase11-leaf:
     needs: [phase11-consumer]
     cmd: echo leaf
+  phase11-artifact:
+    when:
+      changed: ["LICENSE"]
+    cmd: mkdir -p out
+    outputs:
+      files:
+        path: out
+  phase11-reader:
+    inputs:
+      - path: files
+        from: {check: phase11-artifact, output: files}
+    cmd: echo reader
+  phase11-failure:
+    cmd: exit 1
+  phase11-blocked:
+    needs: [phase11-failure]
+    cmd: echo blocked
+  phase11-transitive:
+    needs: [phase11-blocked]
+    cmd: echo transitive
