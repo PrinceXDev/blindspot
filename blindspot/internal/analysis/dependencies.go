@@ -95,6 +95,9 @@ func inputLoss(ctx context.Context, base, head []source, files []string) (*Issue
 		}
 		key := string(buf)
 		if !unique[key] {
+			if len(unique) >= 4096 {
+				return finding("Input inventory exceeds 4096 path classes"), nil
+			}
 			unique[key] = true
 			reps = append(reps, state{key, []string{path}})
 		}
@@ -136,24 +139,29 @@ func inputLoss(ctx context.Context, base, head []source, files []string) (*Issue
 					if head[i].rule.Decide(buf[len(base)+i]) != trigger.Skip {
 						continue
 					}
-					chain := []string{}
-					line := 0
-					for j := i; j >= 0; j = head[j].parent {
-						chain = append(chain, head[j].rule.Check)
-						if head[j].parent == 0 {
-							line = head[j].line
-						}
-					}
-					severity := "error"
-					if root.Advisory || base[0].rule.Advisory {
-						severity = "warning"
-					}
-					return &Issue{Rule: "BS007", Severity: severity, File: root.File, Line: line, Check: root.Check, Chain: chain, Witness: paths,
-						Message: fmt.Sprintf("Missing required input via %s. Align producer %s at %s:%d with the consumer's paths.", strings.Join(chain, " -> "), chain[0], root.File, head[i].rule.Line)}, nil
+					return missingInput(base[0].rule, head, i, paths), nil
 				}
 			}
 			queue = append(queue, state{key, paths})
 		}
 	}
 	return nil, nil
+}
+
+func missingInput(before trigger.Rule, head []source, i int, paths []string) *Issue {
+	root := head[0].rule
+	chain := []string{}
+	line := 0
+	for j := i; j >= 0; j = head[j].parent {
+		chain = append(chain, head[j].rule.Check)
+		if head[j].parent == 0 {
+			line = head[j].line
+		}
+	}
+	severity := "error"
+	if root.Advisory || before.Advisory {
+		severity = "warning"
+	}
+	return &Issue{Rule: "BS007", Severity: severity, File: root.File, Line: line, Check: root.Check, Chain: chain, Witness: paths,
+		Message: fmt.Sprintf("Missing required input via %s. Align producer %s at %s:%d with the consumer's paths.", strings.Join(chain, " -> "), chain[0], root.File, head[i].rule.Line)}
 }

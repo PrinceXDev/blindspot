@@ -6,6 +6,34 @@ A pull request can pass every test today and disable one tomorrow. Blindspot sho
 
 Blindspot compares committed Chainguard workflow filters. It reports a minimal set of tracked files when adding one file to a future change would newly suppress an otherwise eligible check. It predicts scheduling, not test outcomes or line coverage.
 
+## Trace a missing build artifact
+
+[PR #10](https://github.com/PrinceXDev/blindspot/pull/10) added a build and packaging step ahead of CLI tests. All three ran on the PR. The consumer's filter stayed the same, but the new build excluded changes to LICENSE. Combining a CLI edit with a license edit would leave the packager without input and silently remove the test.
+
+[BS007 failure at line 32](https://github.com/PrinceXDev/blindspot/runs/163947940911) · [Repair](https://github.com/PrinceXDev/blindspot/commit/63ba4a0d1efe71fcb2e596461a6516d760da1ba3) · [Four passing jobs](https://github.com/PrinceXDev/blindspot/runs/163948155384)
+
+From the repository root, replay the graph offline. No commands from the inspected workflow run.
+
+```sh
+cd blindspot
+go test -mod=vendor -count=1 -v -run TestDependencyReplay ./internal/cli
+go run -mod=vendor ./cmd/blindspot evaluate --config testdata/dependencies.yaml -- blindspot/main.go LICENSE
+go run -mod=vendor ./cmd/blindspot evaluate --config testdata/dependencies.yaml --failed phase11-build -- blindspot/main.go
+```
+
+The first evaluation reports a missing artifact. The second assumes a selected job failed and traces blocked jobs. Both simulations exit 0 when the calculation succeeds. A missing, filtered or unknown failure target returns 2. The PR comparison exits 1 for a proven blocking regression.
+
+| Upstream outcome | Ordering only (`needs`) | Required artifact (`inputs[].from`) |
+| --- | --- | --- |
+| Filter excludes producer | Consumer can still run | Consumer skips |
+| Selected producer fails | Consumer blocked | Consumer blocked |
+
+The table assumes the consumer's own filter matches and other prerequisites succeed. See the [ordering control](https://github.com/PrinceXDev/blindspot/runs/163946041631) and [failure and missing-input control](https://github.com/PrinceXDev/blindspot/runs/163946567951). Git inputs from other repositories do not create job edges. Invalid graphs with cycles or missing checks return 2.
+
+BS007 requires the full base input chain to be eligible and the proposed consumer's own conditions to match. It finds a shortest set of tracked paths that excludes a required producer. The report includes the input edge line, producer location and an ordered chain. BS001–BS004 still describe individual job filters. Blindspot does not predict command failures, validate artifact contents or expand variations. Use chainctl for schema validation.
+
+The search projects each consumer onto its same-file artifact ancestors, combines path matches by breadth-first search and deduplicates equivalent states. Limits per comparison are 128 combined nodes, 4,096 path classes or states, and 65,536 transitions. Exceeding a limit or encountering unsupported conditions reports incomplete analysis. The [reference test](blindspot/internal/analysis/dependencies_test.go) checks 4,375 small synthetic cases against an exhaustive search.
+
 ## Replay the live failure
 
 A PR can pass its own tests while changing which future PRs get tested. In [PR #8](https://github.com/PrinceXDev/blindspot/pull/8), adding `expr: '!changed(["LICENSE"])'` to the existing positive CLI filter left the current CLI tests green. Blindspot failed the PR at [line 13](https://github.com/PrinceXDev/blindspot/blob/d4ac65261ba554b45e01b84edffccb1a7b4f6567/.chainguard/ci.yaml#L13).
@@ -70,6 +98,7 @@ Use the actual PR base or a local commit ID when origin/main is unavailable. On 
 | BS004 | An existing positive path filter loses some individual paths but still covers others. Shows up to three examples. | Warning |
 | BS005 | A previously blocking check becomes advisory | Warning |
 | BS006 | A check disappears or changes name. The source location refers to the base revision. | Warning |
+| BS007 | A consumer loses a required input even though its own filter matches. | Exit 1, or warning for advisory consumers |
 
 Warnings exit 0 by default. Use `check --strict` to exit 1 on warnings, including incomplete evaluation. Invalid workflows and missing revisions exit 2. For pull requests, literal presubmit triggers are supported alone or in lists with postsubmit and merge_queue. Other explicit triggers and unsupported predicates produce an explicit incomplete warning. A clean text run is silent. JSON contains status, message and optional issues with the workflow, line, check and witness paths.
 
@@ -129,7 +158,7 @@ From a repository root the default file is `.chainguard/ci.yaml`. For a director
 
 Supported inputs are version 1 workflows, unconditional checks, `when.changed` lists, and simple `changed()` calls with JSON string arrays and optional negation. Both conditions must match when combined. A whole `**` segment matches zero or more directories. Other segments use Go path patterns.
 
-The evaluator predicts path eligibility only. It does not resolve job dependencies, expand matrices or reproduce the full scheduler. Explicit event triggers, requested runs and complex CEL expressions return `unknown` and exit 2. Invalid input also exits 2. Validate workflow syntax separately with `chainctl checks validate .`.
+The evaluator models path eligibility and same-file prerequisites. Without `--failed`, explicit event triggers lack context. With `--failed`, the model assumes presubmit. Unresolved triggers, requested runs and complex CEL expressions return `unknown` and exit 2. Invalid input also exits 2. Validate workflow syntax separately with `chainctl checks validate .`.
 
 ## Compare revisions
 

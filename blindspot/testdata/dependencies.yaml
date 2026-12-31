@@ -1,0 +1,40 @@
+version: 1
+environment:
+  packages: [go, git]
+checks:
+  blindspot:
+    script: |
+      cd blindspot
+      go build -mod=vendor -o /tmp/blindspot ./cmd/blindspot
+      cd ..
+      /tmp/blindspot check
+  phase11-build:
+    when:
+      expr: '!changed(["LICENSE"])'
+    script: |
+      mkdir -p out
+      echo built > out/status
+    outputs:
+      bundle:
+        path: out
+  phase11-package:
+    inputs:
+      - path: stage
+        from: {check: phase11-build, output: bundle}
+    script: |
+      mkdir -p dist
+      cp stage/status dist/status
+    outputs:
+      bundle:
+        path: dist
+  cli-tests:
+    inputs:
+      - path: artifacts
+        from: {check: phase11-package, output: bundle}
+    when:
+      changed: ["blindspot/**", ".chainguard/ci.yaml"]
+    script: |
+      cd blindspot
+      go vet ./...
+      go test -count=1 ./...
+      go run ./cmd/blindspot version
