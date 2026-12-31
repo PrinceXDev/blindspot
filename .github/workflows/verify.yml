@@ -37,10 +37,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
+      - name: Replay public workflow edits against both versions
+        run: python3 benchmarks/history.py
       - name: Verify six pinned Git histories
         run: python3 benchmarks/portability.py
       - name: Compare streaming and reference matchers
