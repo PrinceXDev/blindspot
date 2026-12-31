@@ -14,6 +14,7 @@ type Issue = {
   revision?: string;
   evidence?: Scenario[];
   witness?: string[];
+  chain?: string[];
 };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -21,7 +22,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function paths(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= 16 &&
+  return Array.isArray(value) && value.length <= 128 &&
     value.every((p) => typeof p === "string");
 }
 
@@ -31,6 +32,8 @@ function validIssue(value: unknown): value is Issue {
     (key) => typeof value[key] === "string",
   ) && Number.isSafeInteger(value.line) &&
     (value.revision === undefined || typeof value.revision === "string") &&
+    (value.chain === undefined || (paths(value.chain) && value.chain.length >= 2 &&
+      new Set(value.chain).size === value.chain.length && value.chain.at(-1) === value.check)) &&
     (value.witness === undefined || paths(value.witness)) &&
     (value.evidence === undefined ||
       (Array.isArray(value.evidence) && value.evidence.length <= 2 &&
@@ -109,6 +112,15 @@ export default function Report() {
             <>
               <strong>{issue.rule} / {issue.check} / {issue.severity}</strong>
               <p className="mt-2 mb-6">{issue.revision && issue.revision.slice(0, 8) + " / "}{issue.file}:{issue.line}</p>
+              {issue.chain && (
+                <ol aria-label="Dependency chain" className="mb-5 flex flex-wrap gap-2 text-sm">
+                  {issue.chain.map((check, position) => (
+                    <li className="max-w-full break-all rounded border border-white/30 px-3 py-2" key={check}>
+                      <span className="mr-2 text-xs opacity-75">{position + 1}</span>{check}
+                    </li>
+                  ))}
+                </ol>
+              )}
               {issue.evidence?.length ? (
                 <table className="w-full table-fixed text-left text-sm">
                   <thead><tr><th className="w-1/2">Files</th><th>Base</th><th>Head</th></tr></thead>

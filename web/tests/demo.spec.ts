@@ -74,3 +74,24 @@ test("switch between two imported findings without sending the report", async ({
   await expect(report.getByText("BS005 / shipping-private / warning")).toBeVisible();
   expect(requests).toEqual([]);
 });
+
+test("trace an indirect skip and reject cyclic report data", async ({ page }) => {
+  await page.goto("/");
+  const panel = page.locator("#report");
+  const upload = (chain: string[]) => panel.getByLabel("Open a local report").setInputFiles({
+    name: "chain.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      status: "regression", message: "Missing input", issues: [{
+        rule: "BS007", severity: "error", file: ".chainguard/ci.yaml", line: 32,
+        check: "cli-tests", message: "Missing input", chain, witness: ["LICENSE", "main.go"],
+      }],
+    })),
+  });
+  await upload(["build", "package", "cli-tests"]);
+  const steps = panel.getByRole("list", { name: "Dependency chain" }).getByRole("listitem");
+  await expect(steps).toHaveCount(3);
+  await expect(steps.first()).toContainText("build");
+  await expect(steps.last()).toContainText("cli-tests");
+  await upload(["build", "build", "cli-tests"]);
+  await expect(panel.getByRole("alert")).toBeVisible();
+});

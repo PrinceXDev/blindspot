@@ -16,6 +16,7 @@ func evaluate(root fs.FS, args []string, out, stderr io.Writer) int {
 	flags := flag.NewFlagSet("evaluate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	config := flags.String("config", ".chainguard/ci.yaml", "repository-relative workflow file")
+	failed := flags.String("failed", "", "assume this presubmit check failed")
 	format := flags.String("format", "text", "text or json")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -24,7 +25,7 @@ func evaluate(root fs.FS, args []string, out, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() == 0 || (*format != "text" && *format != "json") {
-		fmt.Fprintln(stderr, "usage: blindspot evaluate [--config FILE] [--format text|json] -- PATH...")
+		fmt.Fprintln(stderr, "usage: blindspot evaluate [--config FILE] [--failed CHECK] [--format text|json] -- PATH...")
 		return 2
 	}
 	for _, file := range flags.Args() {
@@ -38,7 +39,12 @@ func evaluate(root fs.FS, args []string, out, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	findings, err := trigger.Evaluate(*config, data, flags.Args())
+	var findings []trigger.Finding
+	if *failed != "" {
+		findings, err = trigger.EvaluateFailure(*config, data, flags.Args(), *failed)
+	} else {
+		findings, err = trigger.Evaluate(*config, data, flags.Args())
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2

@@ -23,6 +23,7 @@ const (
 )
 
 type Finding struct {
+	Chain    []string `json:"chain,omitempty"`
 	File     string   `json:"file"`
 	Line     int      `json:"line"`
 	Check    string   `json:"check"`
@@ -33,6 +34,7 @@ type Finding struct {
 // Rule holds the two path predicates supported by the preview.
 // Their per-file match bits combine by OR across any set of files.
 type Rule struct {
+	Dependencies []Edge
 	Finding
 	changed, expr [][]string
 	negated       bool
@@ -108,17 +110,7 @@ func Evaluate(filename string, data []byte, files []string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	results := make([]Finding, 0, len(rules))
-	for _, r := range rules {
-		var mask uint8
-		for _, file := range files {
-			mask |= r.Mask(file)
-		}
-		f := r.Finding
-		f.Decision = r.Decide(mask)
-		results = append(results, f)
-	}
-	return results, nil
+	return resolve(rules, files, "")
 }
 
 // Parse validates supported workflow conditions once for repeated simulation.
@@ -182,6 +174,8 @@ func parse(filename string, data []byte, presubmit bool) ([]Rule, error) {
 		seen[name.Value] = true
 		f := Rule{Finding: Finding{File: filename, Line: name.Line, Check: name.Value}}
 		var check struct {
+			Needs    yaml.Node `yaml:"needs"`
+			Inputs   yaml.Node `yaml:"inputs"`
 			Advisory bool      `yaml:"advisory"`
 			When     yaml.Node `yaml:"when"`
 			Trigger  yaml.Node `yaml:"trigger"`
@@ -190,6 +184,11 @@ func parse(filename string, data []byte, presubmit bool) ([]Rule, error) {
 		if err := body.Decode(&check); err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", filename, name.Line, err)
 		}
+		edges, err := dependencies(check.Needs, check.Inputs)
+		if err != nil {
+			return nil, fmt.Errorf("%s:%d: %s: %w", filename, name.Line, name.Value, err)
+		}
+		f.Dependencies = edges
 		f.Advisory = check.Advisory
 		explicit := check.Trigger.Kind != 0
 		if check.Triggers.Kind != 0 || (explicit && (!presubmit || !includesPresubmit(check.Trigger))) {
@@ -200,7 +199,8 @@ func parse(filename string, data []byte, presubmit bool) ([]Rule, error) {
 		}
 		results = append(results, f)
 	}
-	return results, nil
+	_, err := order(results)
+	return results, err
 }
 
 func (r *Rule) compile(node yaml.Node) {
