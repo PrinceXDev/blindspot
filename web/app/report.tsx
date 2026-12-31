@@ -42,7 +42,27 @@ function validIssue(value: unknown): value is Issue {
           typeof row.before === "string" && typeof row.after === "string")));
 }
 
-function parse(text: string): { message: string; issues: Issue[] } {
+type Repair = {
+  file: string;
+  check: string;
+  first_line: number;
+  line_count: number;
+  restored: number;
+  head: string;
+  new_producer?: boolean;
+};
+type ReportData = { message: string; issues: Issue[]; repair?: Repair };
+
+function validRepair(value: unknown): value is Repair {
+  return record(value) && typeof value.file === "string" &&
+    typeof value.check === "string" && typeof value.head === "string" &&
+    /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value.head) &&
+    [value.first_line, value.line_count, value.restored].every(
+      (n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0,
+    ) && (value.new_producer === undefined || typeof value.new_producer === "boolean");
+}
+
+function parse(text: string): ReportData {
   const data: unknown = JSON.parse(text);
   if (!record(data) || typeof data.message !== "string" ||
     typeof data.status !== "string" ||
@@ -54,11 +74,16 @@ function parse(text: string): { message: string; issues: Issue[] } {
     (["warning", "regression"].includes(data.status) && !issues.length)) {
     throw new Error("Invalid issue list");
   }
-  return { message: data.message, issues };
+  const repair = data.repair;
+  if (repair !== undefined && (!validRepair(repair) || repair.restored !== issues.length ||
+    !issues.every((i) => i.file === repair.file && (i.chain?.[0] ?? i.check) === repair.check))) {
+    throw new Error("Invalid repair");
+  }
+  return { message: data.message, issues, repair };
 }
 
 export default function Report() {
-  const [report, setReport] = useState<{ message: string; issues: Issue[] }>(sample);
+  const [report, setReport] = useState<ReportData>(sample);
   const [index, setIndex] = useState(0);
   const [source, setSource] = useState("Sample report");
   const [error, setError] = useState("");
@@ -97,7 +122,7 @@ export default function Report() {
           {error && <p className="mt-4 text-red-800" role="alert">{error}</p>}
         </div>
         <div className="console min-w-0 text-white" aria-live="polite">
-          <p className="label">{source} / {report.issues.length} findings</p>
+          <p className="label">{source} / {report.issues.length} {report.issues.length === 1 ? "finding" : "findings"}</p>
           {report.issues.length > 1 && (
             <select aria-label="Finding" className="mb-5 w-full bg-white p-2 text-black"
               value={index} onChange={(e) => setIndex(Number(e.target.value))}>
@@ -133,6 +158,15 @@ export default function Report() {
                 </table>
               ) : <p>{issue.witness?.join(" · ")}</p>}
               <p className="mt-5">{issue.message}</p>
+              {report.repair && (
+                <aside aria-label="Repair suggestion" className="mt-6 rounded-xl border border-emerald-300/40 bg-emerald-300/5 p-5">
+                  <h3 className="text-emerald-200">Suggested repair · {report.repair.check}</h3>
+                  <p className="mt-2">Remove {report.repair.line_count === 1 ? "line" : "lines"} {report.repair.first_line}
+                    {report.repair.line_count > 1 && `–${report.repair.first_line + report.repair.line_count - 1}`} in {report.repair.file}.</p>
+                  <p className="mt-2">Report at {report.repair.head.slice(0, 7)} · {report.repair.restored} restored {report.repair.restored === 1 ? "case" : "cases"}</p>
+                  <p>{report.repair.new_producer ? "New producer. Review additional runs." : "Review the patch before applying."}</p>
+                </aside>
+              )}
             </>
           ) : <p>{report.message}</p>}
         </div>

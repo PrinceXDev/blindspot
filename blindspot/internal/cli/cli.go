@@ -20,13 +20,14 @@ import (
 const usage = `Usage: blindspot <command> [options]
   evaluate  [--config FILE] [--failed CHECK] [--format text|json] -- PATH...
   changes   [--base REF] [--head REF] [--format text|json]
-  check     [--strict] [--base REF] [--head REF] [--format text|json]
+  check     [--strict] [--base REF] [--head REF] [--format text|json|patch]
   simulate  --files PATH,PATH [--format text|json]
   version
 
 Preview: simulate models !changed(["docs/**"]). check compares committed workflow filters.`
 
 type result struct {
+	Repair  *analysis.Repair `json:"repair,omitempty"`
 	Issues  []analysis.Issue `json:"issues,omitempty"`
 	Status  string           `json:"status"`
 	Message string           `json:"message"`
@@ -79,7 +80,7 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if opts.NArg() != 0 || (*format != "text" && *format != "json") {
+	if opts.NArg() != 0 || (*format != "text" && *format != "json" && !(cmd == "check" && *format == "patch")) {
 		fmt.Fprintln(stderr, "unexpected argument or unsupported format")
 		return 2
 	}
@@ -99,7 +100,18 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 		}
 	}
 	var err error
-	if *format == "json" {
+	if *format == "patch" {
+		if r.Repair != nil {
+			_, err = io.WriteString(out, r.Repair.Patch)
+		} else if r.Status != "empty" {
+			if r.Status == "error" {
+				fmt.Fprintln(stderr, r.Message)
+			} else {
+				fmt.Fprintln(stderr, "No verified repair. Review the findings manually.")
+			}
+			return 2
+		}
+	} else if *format == "json" {
 		err = json.NewEncoder(out).Encode(r)
 	} else if r.Status == "error" {
 		_, err = fmt.Fprintln(stderr, r.Message)
@@ -128,6 +140,10 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 		}
 	} else if r.Status != "empty" {
 		_, err = fmt.Fprintln(out, r.Message)
+	}
+	if err == nil && *format == "text" && r.Repair != nil {
+		fix := r.Repair
+		_, err = fmt.Fprintf(out, "Verified suggestion for %q: remove %d line(s) starting at %s:%d. Restored %d witness(es). Review extra runs before applying. Use check --format patch with the same revisions.\n", fix.Check, fix.Count, fix.File, fix.First, fix.Restored)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -171,14 +187,14 @@ func check(root fs.FS, base, head string) result {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	issues, err := analysis.Inspect(ctx, git.Repository{Dir: "."}, base, head)
+	issues, repair, err := analysis.Review(ctx, git.Repository{Dir: "."}, base, head)
 	if err != nil {
 		return result{Status: "error", Message: err.Error()}
 	}
 	if len(issues) == 0 {
 		return empty
 	}
-	r := result{Status: "warning", Message: "Review path filters", Issues: issues}
+	r := result{Repair: repair, Status: "warning", Message: "Review path filters", Issues: issues}
 	for _, issue := range issues {
 		if issue.Severity == "error" {
 			r.Status = "regression"
