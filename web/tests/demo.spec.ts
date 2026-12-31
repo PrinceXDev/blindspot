@@ -95,3 +95,20 @@ test("trace an indirect skip and reject cyclic report data", async ({ page }) =>
   await upload(["build", "build", "cli-tests"]);
   await expect(panel.getByRole("alert")).toBeVisible();
 });
+
+test("show a repair only for its matching report", async ({ page }) => {
+  await page.goto("/");
+  const panel = page.locator("#report");
+  const upload = (first: number) => panel.getByLabel("Open a local report").setInputFiles({
+    name: "repair.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      status: "regression", message: "Skipped",
+      issues: [{ rule: "BS001", severity: "error", file: "ci.yaml", line: 4, check: "unit", message: "Skipped" }],
+      repair: { file: "ci.yaml", check: "unit", first_line: first, line_count: 1, restored: 1, head: "a".repeat(40) },
+    })),
+  });
+  await upload(5);
+  await expect(panel.getByLabel("Repair suggestion")).toContainText("Remove line 5 in ci.yaml");
+  await upload(-1);
+  await expect(panel.getByRole("alert")).toBeVisible();
+});

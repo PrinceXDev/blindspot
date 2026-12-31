@@ -1,0 +1,47 @@
+1
+00:00:00,300 --> 00:00:08,800
+Can a pull request pass every test today, and quietly switch those tests off tomorrow? That's what Blindspot checks.
+
+2
+00:00:09,300 --> 00:00:16,800
+It's a Chainguard Check for maintainers reviewing changes to continuous integration, especially changes written by coding agents.
+
+3
+00:00:17,300 --> 00:00:23,800
+Start with this payment test. Change the payment code alone, and the test runs.
+
+4
+00:00:24,300 --> 00:00:31,800
+Now add a documentation edit. The same code is still there. But one negative filter skips the entire test.
+
+5
+00:00:32,300 --> 00:00:40,800
+Here is the real pull request. I added a condition that excludes the license file. The C L I tests passed on this change.
+
+6
+00:00:41,300 --> 00:00:51,800
+Blindspot failed the pull request. It found the smallest counterexample. Change main dot go together with the license, and the proposed workflow skips the tests.
+
+7
+00:00:52,300 --> 00:01:01,800
+Open the report locally. The condition starts on line thirteen. The repair removes just line fourteen, keeping the positive filter intact.
+
+8
+00:01:02,300 --> 00:01:12,800
+Blindspot checks that the patch restores the failing case. Then it runs the analysis against both revisions. If a warning remains, it withholds the patch.
+
+9
+00:01:13,300 --> 00:01:19,800
+I applied the generated patch and pushed it to the same pull request. Both checks passed on Chainguard.
+
+10
+00:01:20,300 --> 00:01:29,800
+What if the test filter never changes? A skipped build can leave the package without an input. That can silently remove the downstream test too.
+
+11
+00:01:30,300 --> 00:01:37,800
+Blindspot traces that chain back to the producer. It distinguishes missing artifacts from ordinary ordering dependencies.
+
+12
+00:01:38,300 --> 00:01:45,800
+Copy the check into your repository. It uses Go and Git, runs offline, and leaves every repair for you to review.

@@ -35,7 +35,7 @@ jobs:
         env:
           REVISION: ${{ github.event.pull_request.head.sha }}
         run: |
-          for file in README.md submission/demo.mp4; do
+          for file in README.md submission/blindspot-hd.mp4 submission/thumbnail.jpg submission/mixed-change.gif submission/captions.srt; do
             curl --disable --fail --silent --show-error --location --retry 3 --max-time 45 \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/$file" \
               -o "$RUNNER_TEMP/public-asset"
