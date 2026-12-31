@@ -16,3 +16,13 @@ checks:
       go vet ./...
       go test -count=1 ./...
       go run ./cmd/blindspot version
+  phase11-producer:
+    when:
+      changed: ["LICENSE"]
+    cmd: echo producer
+  phase11-consumer:
+    needs: [phase11-producer]
+    cmd: echo consumer
+  phase11-leaf:
+    needs: [phase11-consumer]
+    cmd: echo leaf
