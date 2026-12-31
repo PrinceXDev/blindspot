@@ -13,6 +13,7 @@ import (
 )
 
 type Issue struct {
+	Chain    []string   `json:"chain,omitempty"`
 	Evidence []Scenario `json:"evidence,omitempty"`
 	Revision string     `json:"revision,omitempty"`
 	Rule     string     `json:"rule"`
@@ -103,6 +104,13 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 			for _, r := range current {
 				byName[r.Check] = r
 			}
+		}
+		if changed[file] {
+			inherited, err := indirect(ctx, old, byName, files)
+			if err != nil {
+				return nil, err
+			}
+			issues = append(issues, inherited...)
 		}
 		for _, before := range old {
 			r, ok := byName[before.Check]

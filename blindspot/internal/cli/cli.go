@@ -18,7 +18,7 @@ import (
 )
 
 const usage = `Usage: blindspot <command> [options]
-  evaluate  [--config FILE] [--format text|json] -- PATH...
+  evaluate  [--config FILE] [--failed CHECK] [--format text|json] -- PATH...
   changes   [--base REF] [--head REF] [--format text|json]
   check     [--strict] [--base REF] [--head REF] [--format text|json]
   simulate  --files PATH,PATH [--format text|json]
@@ -183,6 +183,9 @@ func check(root fs.FS, base, head string) result {
 		if issue.Severity == "error" {
 			r.Status = "regression"
 			r.Message = "Mixed change suppresses a check"
+			if issue.Rule == "BS007" {
+				r.Message = "Required input suppresses a downstream check"
+			}
 			break
 		}
 	}

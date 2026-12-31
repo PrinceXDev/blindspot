@@ -8,7 +8,29 @@ checks:
       go build -mod=vendor -o /tmp/blindspot ./cmd/blindspot
       cd ..
       /tmp/blindspot check
+  phase11-build:
+    when:
+      expr: '!changed(["LICENSE"])'
+    script: |
+      mkdir -p out
+      echo built > out/status
+    outputs:
+      bundle:
+        path: out
+  phase11-package:
+    inputs:
+      - path: stage
+        from: {check: phase11-build, output: bundle}
+    script: |
+      mkdir -p dist
+      cp stage/status dist/status
+    outputs:
+      bundle:
+        path: dist
   cli-tests:
+    inputs:
+      - path: artifacts
+        from: {check: phase11-package, output: bundle}
     when:
       changed: ["blindspot/**", ".chainguard/ci.yaml"]
     script: |
@@ -16,33 +38,3 @@ checks:
       go vet ./...
       go test -count=1 ./...
       go run ./cmd/blindspot version
-  phase11-producer:
-    when:
-      changed: ["LICENSE"]
-    cmd: echo producer
-  phase11-consumer:
-    needs: [phase11-producer]
-    cmd: echo consumer
-  phase11-leaf:
-    needs: [phase11-consumer]
-    cmd: echo leaf
-  phase11-artifact:
-    when:
-      changed: ["LICENSE"]
-    cmd: mkdir -p out
-    outputs:
-      files:
-        path: out
-  phase11-reader:
-    inputs:
-      - path: files
-        from: {check: phase11-artifact, output: files}
-    cmd: echo reader
-  phase11-failure:
-    cmd: exit 1
-  phase11-blocked:
-    needs: [phase11-failure]
-    cmd: echo blocked
-  phase11-transitive:
-    needs: [phase11-blocked]
-    cmd: echo transitive
