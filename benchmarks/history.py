@@ -50,10 +50,15 @@ def replay(tmp):
         if not repo.exists():
             repo.mkdir(parents=True)
             fmt = "sha256" if len(head) == 64 else "sha1"
-            run("git", "init", "-q", "--bare", f"--object-format={fmt}", cwd=repo)
+            run("git", "init", "-q", f"--object-format={fmt}", cwd=repo)
             refs = sorted({rev for project, a, b, _ in rows if project == name for rev in (a, b)})
             run("git", "fetch", "-q", "--no-tags", "--depth=1",
                 f"https://github.com/{name}.git", *refs, cwd=repo)
+        # Require proof that the exact workflow changed before counting a negative.
+        paths = run("git", "diff", "--name-only", "--no-renames", base, head, "--",
+                    ".chainguard/ci.yaml", cwd=repo, stdout=subprocess.PIPE).stdout
+        if not (repo / ".git").is_dir() or paths.strip() != b".chainguard/ci.yaml":
+            raise RuntimeError(("missing workflow comparison", name, head))
         before, after = [classify(binary, repo, base, head) for binary in binaries]
         print("HISTORY", name, head, label, before, "->", after, flush=True)
         counts[label] += 1
