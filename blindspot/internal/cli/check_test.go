@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
-func TestCheckRevisionCycle(t *testing.T) {
+func newFixture(t *testing.T) (func(...string), func(string, string)) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	t.Setenv("CHAINGUARD_BASE_REVISION", "")
 	git := func(args ...string) {
@@ -29,7 +31,15 @@ func TestCheckRevisionCycle(t *testing.T) {
 	git("config", "user.name", "Fixture")
 	git("config", "user.email", "test@example.invalid")
 	git("config", "commit.gpgsign", "false")
-	for _, dir := range []string{".chainguard", "payments", "docs"} {
+	if err := os.Mkdir(".chainguard", 0700); err != nil {
+		t.Fatal(err)
+	}
+	return git, write
+}
+
+func TestCheckRevisionCycle(t *testing.T) {
+	git, write := newFixture(t)
+	for _, dir := range []string{"payments", "docs"} {
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -86,4 +96,77 @@ func TestCheckRevisionCycle(t *testing.T) {
 	git("rm", ".chainguard/ci.yaml")
 	git("commit", "-qm", "remove")
 	check(0, "BS006")
+}
+
+func TestLicenseReplay(t *testing.T) {
+	git, write := newFixture(t)
+	const source = "blindspot/cmd/blindspot/main.go"
+	const config = ".chainguard/ci.yaml"
+	if err := os.MkdirAll("blindspot/cmd/blindspot", 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(source, "package main")
+	write("LICENSE", "fixture")
+	const base = `version: 1
+environment:
+  packages: [go, git]
+checks:
+  blindspot:
+    script: |
+      cd blindspot
+      go build -mod=vendor -o /tmp/blindspot ./cmd/blindspot
+      cd ..
+      /tmp/blindspot check
+  cli-tests:
+    when:
+      changed: ["blindspot/**", ".chainguard/ci.yaml"]
+    script: |
+      cd blindspot
+      go vet ./...
+      go test -count=1 ./...
+      go run ./cmd/blindspot version
+`
+	commit := func(label, workflow string) {
+		write(config, workflow)
+		git("add", "-A")
+		git("commit", "-qm", label)
+		git("tag", label)
+	}
+	commit("baseline", base)
+	write("README.md", "A documentation edit")
+	write(source, "package main\n// CLI edit")
+	commit("broken", strings.Replace(base, "    script: |\n      cd blindspot\n      go vet", `      expr: '!changed(["LICENSE"])'
+    script: |
+      cd blindspot
+      go vet`, 1))
+	commit("repaired", base)
+	for _, step := range []struct {
+		head string
+		code int
+	}{{"broken", 1}, {"repaired", 0}} {
+		var out bytes.Buffer
+		code := Run(os.DirFS("."), []string{"check", "--base", "baseline", "--head", step.head, "--format", "json"}, &out, &out)
+		t.Logf("baseline -> %s (exit %d) %s", step.head, code, out.String())
+		var report result
+		if code != step.code || json.Unmarshal(out.Bytes(), &report) != nil {
+			t.Fatal("unexpected verdict")
+		}
+		if code == 0 {
+			if len(report.Issues) != 0 || report.Status != "empty" {
+				t.Fatal("repair was not clean")
+			}
+			continue
+		}
+		if len(report.Issues) != 1 {
+			t.Fatal("expected one finding")
+		}
+		i := report.Issues[0]
+		e := i.Evidence
+		if i.Rule != "BS001" || i.Severity != "error" || i.Check != "cli-tests" || i.File != config || i.Line != 13 ||
+			!slices.Equal(i.Witness, []string{source, "LICENSE"}) || len(e) != 2 ||
+			!slices.Equal(e[0].Paths, []string{source}) || !slices.Equal(e[1].Paths, i.Witness) ||
+			e[0].Before != "run" || e[0].After != "run" || e[1].Before != "run" || e[1].After != "skip" {
+			t.Fatal("unexpected evidence")
+		}
+	}
 }

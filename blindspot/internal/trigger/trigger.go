@@ -68,10 +68,35 @@ func (r Rule) Decide(mask uint8) Decision {
 	return Run
 }
 
-type condition struct {
-	Changed []string       `yaml:"changed"`
-	Expr    string         `yaml:"expr"`
-	Extra   map[string]any `yaml:",inline"`
+// Read tags before decoding. YAML decoding into []string can discard nulls
+// and coerce numbers and booleans into plausible filenames.
+func predicates(node yaml.Node) (changed []string, expr string, ok bool) {
+	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
+		return nil, "", false
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		switch key.Value {
+		case "changed":
+			if changed != nil || value.Kind != yaml.SequenceNode || len(value.Content) == 0 {
+				return nil, "", false
+			}
+			for _, item := range value.Content {
+				if item.Kind != yaml.ScalarNode || item.ShortTag() != "!!str" {
+					return nil, "", false
+				}
+				changed = append(changed, item.Value)
+			}
+		case "expr":
+			if expr != "" || value.Kind != yaml.ScalarNode || value.ShortTag() != "!!str" || value.Value == "" {
+				return nil, "", false
+			}
+			expr = value.Value
+		default:
+			return nil, "", false
+		}
+	}
+	return changed, expr, true
 }
 
 var expression = regexp.MustCompile(`^\s*(!?)\s*changed\s*\(\s*(\[.*\])\s*\)\s*$`)
@@ -144,21 +169,21 @@ func Parse(filename string, data []byte) ([]Rule, error) {
 }
 
 func (r *Rule) compile(node yaml.Node) {
-	var c condition
-	if node.Kind != yaml.MappingNode || node.Decode(&c) != nil || len(c.Extra) > 0 || (len(c.Changed) == 0 && c.Expr == "") || c.Changed != nil && len(c.Changed) == 0 {
+	changed, raw, ok := predicates(node)
+	if !ok {
 		r.Reason = "unsupported or empty condition"
 		return
 	}
 	var expr []string
-	if c.Expr != "" {
-		parts := expression.FindStringSubmatch(c.Expr)
+	if raw != "" {
+		parts := expression.FindStringSubmatch(raw)
 		if parts == nil || json.Unmarshal([]byte(parts[2]), &expr) != nil || len(expr) == 0 {
 			r.Reason = "expected changed() with a nonempty JSON string array, optionally negated"
 			return
 		}
 		r.negated = parts[1] == "!"
 	}
-	for i, patterns := range [][]string{c.Changed, expr} {
+	for i, patterns := range [][]string{changed, expr} {
 		for _, pattern := range patterns {
 			segments := strings.Split(pattern, "/")
 			if i == 0 {
