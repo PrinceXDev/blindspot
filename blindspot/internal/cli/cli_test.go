@@ -9,6 +9,7 @@ import (
 )
 
 func TestCommands(t *testing.T) {
+	t.Setenv("CHAINGUARD_BASE_REVISION", "")
 	for _, tc := range []struct {
 		args string
 		code int
@@ -26,6 +27,8 @@ func TestCommands(t *testing.T) {
 		{"simulate --files code.go,docs/a", 1, "mixed change"},
 		{"simulate --files docs/a,code.go --format json", 1, "regression"},
 		{"check --format json", 0, "empty"},
+		{"check --base main", 2, "Git history"},
+		{"check --head other", 2, "Git history"},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			var out, stderr bytes.Buffer

@@ -1,6 +1,8 @@
 # Blindspot
 
-See how a documentation edit can silence a test that should run on a code change.
+A pull request can pass every test today and disable one tomorrow. Blindspot shows maintainers the smallest change that would make a Chainguard job disappear.
+
+[56-second demo](submission/demo.mp4) · [Install](#install-the-check) · [Public workflow results](benchmarks/history.md) · [Checkmate rehearsal](submission/README.md)
 
 Blindspot compares committed Chainguard workflow filters. It reports a minimal set of tracked files when adding one file to a future change would newly suppress an otherwise eligible check. It predicts scheduling, not test outcomes or line coverage.
 
@@ -69,7 +71,9 @@ Use the actual PR base or a local commit ID when origin/main is unavailable. On 
 | BS005 | A previously blocking check becomes advisory | Warning |
 | BS006 | A check disappears or changes name. The source location refers to the base revision. | Warning |
 
-Warnings exit 0 by default. Use `check --strict` to exit 1 on warnings, including incomplete evaluation. Invalid workflows and missing revisions exit 2. Unsupported predicates produce an explicit incomplete warning. A clean text run is silent. JSON contains status, message and optional issues with the workflow, line, check and witness paths.
+Warnings exit 0 by default. Use `check --strict` to exit 1 on warnings, including incomplete evaluation. Invalid workflows and missing revisions exit 2. For pull requests, literal presubmit triggers are supported alone or in lists with postsubmit and merge_queue. Other explicit triggers and unsupported predicates produce an explicit incomplete warning. A clean text run is silent. JSON contains status, message and optional issues with the workflow, line, check and witness paths.
+
+Blindspot reads version 1 check definitions in direct .yaml files under `.chainguard/` and `.chainguard/ci/`. It skips reserved policy, identity, dependency and workspace files. Validate the configuration separately with chainctl. Bare Git mirrors support committed comparisons.
 
 Blindspot matches checks by name across stable workflow files and Git-detected workflow renames. Newly added checks have no baseline. Removed names are reported for review, including intentional renames. Future scenarios use head paths outside `.chainguard/`. Only existing allowlists are eligible for BS004, so first-time scoping is not treated as lost coverage.
 

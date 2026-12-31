@@ -123,6 +123,40 @@ func Evaluate(filename string, data []byte, files []string) ([]Finding, error) {
 
 // Parse validates supported workflow conditions once for repeated simulation.
 func Parse(filename string, data []byte) ([]Rule, error) {
+	return parse(filename, data, false)
+}
+
+// ParsePresubmit scopes the comparison to a pull request. The standalone
+// evaluator has no event context and deliberately keeps explicit triggers unknown.
+func ParsePresubmit(filename string, data []byte) ([]Rule, error) {
+	return parse(filename, data, true)
+}
+
+// Only accept the documented literal forms we can prove include pull requests.
+// Reject mixed unknown entries, duplicate events, mappings and empty lists.
+func includesPresubmit(node yaml.Node) bool {
+	events := node.Content
+	if node.Kind == yaml.ScalarNode {
+		events = []*yaml.Node{&node}
+	} else if node.Kind != yaml.SequenceNode {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, event := range events {
+		if event.Kind != yaml.ScalarNode || event.ShortTag() != "!!str" || seen[event.Value] {
+			return false
+		}
+		switch event.Value {
+		case "presubmit", "postsubmit", "merge_queue":
+			seen[event.Value] = true
+		default:
+			return false
+		}
+	}
+	return seen["presubmit"]
+}
+
+func parse(filename string, data []byte, presubmit bool) ([]Rule, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var doc struct {
 		Version int       `yaml:"version"`
@@ -157,8 +191,9 @@ func Parse(filename string, data []byte) ([]Rule, error) {
 			return nil, fmt.Errorf("%s:%d: %w", filename, name.Line, err)
 		}
 		f.Advisory = check.Advisory
-		if check.Trigger.Kind != 0 || check.Triggers.Kind != 0 {
-			f.Decision, f.Reason = Unknown, "explicit trigger requires event context"
+		explicit := check.Trigger.Kind != 0
+		if check.Triggers.Kind != 0 || (explicit && (!presubmit || !includesPresubmit(check.Trigger))) {
+			f.Decision, f.Reason = Unknown, "cannot establish presubmit eligibility for explicit trigger"
 		} else if check.When.Kind != 0 {
 			f.Line = check.When.Line
 			f.compile(check.When)

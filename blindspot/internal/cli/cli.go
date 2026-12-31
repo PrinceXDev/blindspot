@@ -142,13 +142,29 @@ func Run(root fs.FS, args []string, out, stderr io.Writer) int {
 	return 0
 }
 
+// Bare mirrors have no .git directory. Verify the layout before allowing
+// Git to resolve revisions so a missing checkout cannot yield a clean report.
+func bareLayout(root fs.FS) bool {
+	head, err := fs.Stat(root, "HEAD")
+	if err != nil || !head.Mode().IsRegular() {
+		return false
+	}
+	for _, dir := range []string{"objects", "refs"} {
+		info, err := fs.Stat(root, dir)
+		if err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
 func check(root fs.FS, base, head string) result {
 	if (base != "" && strings.TrimSpace(base) == "") || strings.TrimSpace(head) == "" {
 		return result{Status: "error", Message: "both revisions must be nonempty"}
 	}
 	empty := result{Status: "empty", Message: "No relevant trigger changes"}
-	if _, err := fs.Stat(root, ".git"); errors.Is(err, fs.ErrNotExist) {
-		if _, err := fs.Stat(root, ".chainguard"); errors.Is(err, fs.ErrNotExist) {
+	if _, err := fs.Stat(root, ".git"); errors.Is(err, fs.ErrNotExist) && !bareLayout(root) {
+		if _, err := fs.Stat(root, ".chainguard"); errors.Is(err, fs.ErrNotExist) && base == "" && head == "HEAD" {
 			return empty
 		}
 		return result{Status: "error", Message: "run check from the repository root with Git history"}

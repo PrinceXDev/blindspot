@@ -25,8 +25,14 @@ type Issue struct {
 }
 
 func config(name string) bool {
+	// Identity definitions and repository policies are not executable workflows.
+	switch name {
+	case ".chainguard/develop.yaml", ".chainguard/deps.yaml", ".chainguard/actions.yaml",
+		".chainguard/images.yaml", ".chainguard/source.yaml", ".chainguard/ci/identities.yaml":
+		return false
+	}
 	dir := path.Dir(name)
-	return (dir == ".chainguard" || dir == ".chainguard/ci") && name != ".chainguard/develop.yaml" && (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml"))
+	return (dir == ".chainguard" || dir == ".chainguard/ci") && strings.HasSuffix(name, ".yaml")
 }
 
 func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Issue, error) {
@@ -73,7 +79,7 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 		if err != nil {
 			return nil, err
 		}
-		return trigger.Parse(file, data)
+		return trigger.ParsePresubmit(file, data)
 	}
 	var issues []Issue
 	for _, file := range previous {
