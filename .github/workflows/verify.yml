@@ -30,6 +30,18 @@ jobs:
           curl -fsSL https://dl.enforce.dev/chainctl/latest/chainctl_linux_x86_64 -o "$RUNNER_TEMP/chainctl"
           chmod +x "$RUNNER_TEMP/chainctl"
           "$RUNNER_TEMP/chainctl" checks validate .
+      - name: Verify public rehearsal links without credentials
+        if: github.repository == 'PrinceXDev/blindspot' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for file in README.md submission/demo.mp4; do
+            curl --disable --fail --silent --show-error --location --retry 3 --max-time 45 \
+              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/$file" \
+              -o "$RUNNER_TEMP/public-asset"
+            git show "$REVISION:$file" | cmp - "$RUNNER_TEMP/public-asset"
+            echo "Verified public bytes for $file at $REVISION"
+          done
   portability:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
