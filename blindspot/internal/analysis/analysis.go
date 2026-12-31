@@ -37,15 +37,24 @@ func config(name string) bool {
 }
 
 func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Issue, error) {
-	diff, err := repo.Compare(ctx, base, head)
-	if err != nil && base == "" && head == "HEAD" && diff.Head == "" {
-		if present, probeErr := repo.HasCommits(ctx); probeErr == nil && !present {
-			return nil, nil
-		}
-	}
+	diff, err := comparison(ctx, repo, base, head)
 	if err != nil || diff.Base == "" {
 		return nil, err
 	}
+	return inspect(ctx, repo, diff, nil)
+}
+
+func comparison(ctx context.Context, repo git.Repository, base, head string) (git.Comparison, error) {
+	diff, err := repo.Compare(ctx, base, head)
+	if err != nil && base == "" && head == "HEAD" && diff.Head == "" {
+		if present, probeErr := repo.HasCommits(ctx); probeErr == nil && !present {
+			return git.Comparison{}, nil
+		}
+	}
+	return diff, err
+}
+
+func inspect(ctx context.Context, repo git.Repository, diff git.Comparison, overlay map[string][]byte) ([]Issue, error) {
 	var moves []git.Change
 	changed := map[string]bool{}
 	renames := map[string]string{}
@@ -75,7 +84,10 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 	if err != nil {
 		return nil, err
 	}
-	load := func(ref, file string) ([]trigger.Rule, error) {
+	load := func(ref, file string, proposed bool) ([]trigger.Rule, error) {
+		if data, ok := overlay[file]; proposed && ok {
+			return trigger.ParsePresubmit(file, data)
+		}
 		data, err := repo.ReadFile(ctx, ref, file)
 		if err != nil {
 			return nil, err
@@ -87,7 +99,7 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 		if !config(file) || (!changed[file] && len(moves) == 0) {
 			continue
 		}
-		old, err := load(diff.Base, file)
+		old, err := load(diff.Base, file, false)
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +109,7 @@ func Inspect(ctx context.Context, repo git.Repository, base, head string) ([]Iss
 		}
 		byName := map[string]trigger.Rule{}
 		if i := sort.SearchStrings(files, target); i < len(files) && files[i] == target {
-			current, err := load(diff.Head, target)
+			current, err := load(diff.Head, target, true)
 			if err != nil {
 				return nil, err
 			}
